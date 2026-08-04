@@ -162,14 +162,14 @@ Built to work on a stranger's machine, not just the author's:
 ## Models & licenses
 Model files aren't committed — download each per its license, point the Factory's **Model file** at it, and bake (the
 converter extracts it into `Assets/FactorySource/<name>/`, which stays out of the shipped mod). Authors + licenses in
-[**CREDITS.md**](CREDITS) (CC-BY requires attribution).
+[**CREDITS.md**](https://github.com/sswelm/HumankindAssetFramework/blob/master/CREDITS.md) (CC-BY requires attribution).
 
 ## License
-All code, scripts, and docs in this repo are **MIT** ([LICENSE](LICENSE)) — fork the plugin, vendor the injection
+All code, scripts, and docs in this repo are **MIT** ([LICENSE](https://github.com/sswelm/HumankindAssetFramework/blob/master/LICENSE)) — fork the plugin, vendor the injection
 path, build on it. Two things the MIT grant does *not* cover, because they aren't ours: the game internals the docs
 describe (decompiled `Amplitude.*` code remains Amplitude Studios' property; the required game DLLs are gitignored
 and must be copied from your own install), and any 3D model you bake (each stays under its own license — see
-[CREDITS.md](CREDITS)). The ENC mod's own game-data content lives in the
+[CREDITS.md](https://github.com/sswelm/HumankindAssetFramework/blob/master/CREDITS.md)). The ENC mod's own game-data content lives in the
 [ENCReload](https://github.com/sswelm/ENCReload) repo and is all-rights-reserved there.
 
 ## Config
@@ -185,7 +185,7 @@ The plugin's own cfg (`…\community.humankind.haf.cfg`) — press **F8** in-gam
 📖 **Docs site:** **<https://sswelm.github.io/HumankindAssetFramework/>** — the full documentation as a browsable static
 site, generated from [`/docs`]().
 
-> **For AI agents:** the machine-readable entry point is [**`llms.txt`**](llms.txt) — fetch it raw at
+> **For AI agents:** the machine-readable entry point is [**`llms.txt`**](https://github.com/sswelm/HumankindAssetFramework/blob/master/llms.txt) — fetch it raw at
 > `https://raw.githubusercontent.com/sswelm/HumankindAssetFramework/master/llms.txt`. It maps the whole doc set with
 > links that resolve to public raw Markdown, so an agent can crawl everything with no authentication.
 

@@ -20,6 +20,7 @@
 
 **Ship a pack**
 - [Multi-Mod](Multi-Mod)
+- [Pack-Validator-Design](Pack-Validator-Design)
 
 **Internals**
 - [Code-Map](Code-Map)
@@ -37,5 +38,7 @@
 - [Testing](Testing)
 - [Ecosystem-Survey](Ecosystem-Survey)
 - [Headless-CLI](Headless-CLI)
+- [Headless-CLI-Design](Headless-CLI-Design)
+- [Audit-2026-07-31](Audit-2026-07-31)
 - [Building](Building)
 - [Backup](Backup)

@@ -37,7 +37,7 @@ Each axis adds custom content in a different place, from the same JSON registry.
 - [**Unit-Size.md**](Unit-Size) — resize any unit, vanilla included, incl. era-based scaling (data only, no bake).
 
 ## Ship a pack
-- [**Multi-Mod.md**](Multi-Mod) — the HAF pack format, the `haf_packs/` drop folder, how packs merge and conflict, and the load report. Read this to add assets **without touching ENC**. Template: [haf-pack.example.json](haf-pack.example.json).
+- [**Multi-Mod.md**](Multi-Mod) — the HAF pack format, the `haf_packs/` drop folder, how packs merge and conflict, and the load report. Read this to add assets **without touching ENC**. Template: [haf-pack.example.json](https://github.com/sswelm/HumankindAssetFramework/blob/master/haf-pack.example.json).
 
 ## Understand the internals
 How the runtime actually works, for anyone extending the plugin.
