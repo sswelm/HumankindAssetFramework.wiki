@@ -153,6 +153,43 @@ see the [Factory Manual](Factory-Manual).
   auto-restore** — after a game reinstall or "verify files", just opening the Factory restores the registry into
   `BepInEx\config` automatically.
 
+## Runtime guarantees
+
+The injection layer is built to be cheap and safe by construction — the properties below hold for every model, and
+the mechanics are detailed in [Animated-Runtime §3b](Animated-Runtime#3b-runtime-cost--why-the-per-frame-drive-stays-cheap).
+
+- **Cheap per frame.** There is no managed per-frame per-bone loop. The per-frame pose hook writes a handful of
+  `PawnEntry` fields per animated pawn (via a cached-reflection funnel); the actual bone skinning is done by the
+  engine's **GPU sampler**, which is instanced. All expensive detection (movement/state, deploy/recoil ramps,
+  formation and respawn scans, audio) is **throttled to ~10–20×/s**, not run every frame. Clips resolve to cached
+  `int` ids once per session — no hot-path clip lookups.
+- **Free per instance, budgeted per type.** GPU cost scales with the number of distinct model **types** loaded, not
+  units on screen — a hundred instances of one model is free. The real ceiling is the shared mesh buffer; see
+  [Vertex-Budget](Vertex-Budget).
+- **Bounded memory over long sessions.** Custom assets (skeletons, meshes, atlases) are registered **once per model
+  type** at load, so the game creating and destroying thousands of unit *instances* across a campaign allocates
+  nothing new in HAF. The only per-pawn state is small bookkeeping dictionaries (movement, deploy, phase), and they're
+  **pruned when a pawn despawns** (`PruneGone`), so state can't accumulate; per-hit FX one-shots self-destruct on clip
+  end. There's no per-instance asset streaming to leak or fragment.
+- **Fail-soft.** Every injection path (repoint, register, clip-reload, pose hook) is individually try/catch-wrapped:
+  a failure disables only that one pawn/model, logs once, and increments an error counter surfaced by the F8 smoke
+  test. A bone that doesn't match is a **no-op**, not an exception.
+- **Save-safe.** The whole system writes only **presentation** state (pawn entries, poses, `ObjectSpace`, atlases,
+  audio) — never the simulation model or serialized save data. So it does **not corrupt saved games** or alter the
+  deterministic simulation, and uninstalling the plugin returns every unit to vanilla. (It is still a runtime patch: a
+  plugin *bug* can throw or, rarely, crash the process — every injection path is try/catch-isolated to keep that rare
+  and localized — but it can't silently rewrite your save.) By the same token it **should not cause multiplayer
+  desync** — it changes what a unit *looks like*, not what the deterministic simulation computes (Humankind combat is
+  tile/data-based, not mesh-raycast). Treat that as an architectural expectation, not a tested guarantee: it hasn't
+  been stress-tested across asymmetric host/client pack setups.
+- **Game updates fail loud, not silent.** HAF binds to the game's types by name via reflection (the cost of no source
+  access), so a game update *could* rename one. Rather than misbehave silently, a startup **compatibility report**
+  (`GameBinding`) resolves a catalog of **31 core types/members** and logs exactly what's missing —
+  `[GameBinding] … type(s) + member(s) NOT FOUND (game update?)`, naming each one — stamped with the running game
+  version against the last **verified** build (currently `1.30`). With per-hook fail-soft degradation on top, a
+  game-update break is *localized and named*: the log tells you which binding drifted, instead of a silent malfunction.
+  (Rationale and full arc in [Framework-Review](Framework-Review) — the "reflection fragility" entries.)
+
 ## Known limitations
 
 - **Editor-only texture preview:** right after a multi-material bake, Unity may show the baked atlas stale until the

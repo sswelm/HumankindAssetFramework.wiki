@@ -63,6 +63,39 @@ Every frame the game writes each pawn's `PawnEntry`; our postfix rewrites it for
 - **Runtime extras:** the registry `position` is applied **in the pawn's frame** (planar part rotated by
   `ObjectSpace.Rotation` each frame; z = world-up altitude), and `scale` multiplies `ObjectSpace.Scale`.
 
+## 3b. Runtime cost — why the per-frame drive stays cheap
+
+The chain is deliberately structured so per-frame CPU work is small and flat, and everything expensive is throttled or
+one-off. There is **no managed per-frame per-bone loop** — a common wrong assumption about runtime pose injection.
+
+- **The per-frame pose hook is light.** Per animated pawn it reads already-computed state and writes a handful of
+  `PawnEntry` fields (Pose0 `AnimationId` / `Weight` / `Time`, occasionally an `ObjectSpace` or `BoneRotation` slot)
+  through **cached reflection** — no iteration over bones. The actual bone skinning is done by the engine's GPU
+  sampler, which is **instanced**: 1 or 500 pawns of a model cost the same on the GPU.
+- **The expensive work is throttled, not per-frame.** Movement/state detection (`ProcessAnimStates`), deploy + recoil
+  ramps (`ProcessDeployState`), formation/respawn scans, and movement audio each run behind a frame-modulo gate —
+  ~10–20×/s, not every frame (`Combat.cs`: `stateFrame % 3` / `deployFrame % 3` ≈ 20×/s; era re-scale polls every
+  2 s). The per-frame hook only *consumes* their published result.
+- **Registration is once per session** (§2): clips and skeletons resolve to cached `AnimationId`s at `AnimationLoad`,
+  never per frame — so there are no string-keyed clip lookups in the hot path.
+- **Cost scales by model *type*, not instance.** The GPU mesh buffer is the real ceiling, spent per distinct model
+  type — see [Vertex-Budget](Vertex-Budget). A hundred *instances* of one animated model is cheap; a hundred
+  distinct animated *types* would exhaust the buffer long before CPU mattered.
+- **Fail-soft and presentation-only.** Every injection path — repoint, register, clip reload, and the per-frame pose
+  hook — is wrapped in its own try/catch that isolates the failure, logs once, and increments `InjectionErrors`
+  (surfaced by the F8 smoke test). A mismatch (stale skeleton, unresolved clip, member rename after a game update)
+  disables *only that one pawn/model*, never the game loop. A **bone-hierarchy mismatch degrades even more gently**: a
+  `BoneRotation` slot whose `SkeletonBoneIndex` matches no bone is a **no-op**, not an exception (§3) — a missing bone
+  is skipped, not thrown. And because the system writes only **presentation** state (pawn entries, poses,
+  `ObjectSpace`, atlases) and never the simulation model or serialized save data, a failure **does not corrupt saves or
+  alter the simulation** — those code paths are never touched. (It's still a runtime patch, so a plugin *bug* can throw
+  or, rarely, crash the process; the per-path isolation keeps that rare and localized rather than a save-integrity risk.)
+
+The one scaling lever — *only if a stutter is ever measured* at very high animated-pawn counts — is the reflection
+funnel (`GetMember` / `SetMember`, a `(Type, name)`-keyed `MemberInfo` **cache hit once per field per pawn** — a small
+constant, **not** per bone, and not a per-frame clip re-resolve). Swapping those cached lookups for compiled delegates
+would shave it. It is not a current bottleneck and should not be optimized speculatively.
+
 ## 4. The pose math (decompiled — what actually gets computed)
 
 Per bone, per pose slot (`ApplyPose` → `GetPoseTRS`):

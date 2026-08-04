@@ -12,13 +12,21 @@ Factory**, **Prop Lab**, **Projectile Lab**, and **Unit Retexture / Sound Studio
 **injects** the result onto the live game: correct geometry, correct texture, **its own animation**, and movement
 audio, all driven by a JSON registry. Adding a model is just baking it — there is no code to write per model.
 
+**What HAF changes.** Until now, giving a Humankind unit a different look meant reskinning the existing (human) models,
+swapping their gear, or remapping a unit onto a **donor** unit — always a variation on something the game already ships.
+HAF lets a unit be a **genuinely custom model** — a ship, vehicle, creature, or mech, animated and textured — within the
+engine's bounds (rotation-only animation, a shared GPU vertex budget). One honest note for authors: **you supply the
+model.** HAF is the *pipeline*, not an art library — bring a licensed download, a commission, or your own build, and
+baking + injecting it (correct orientation, texture, animation, isolation) is HAF's job.
+
 **It's multi-mod by design.** The runtime merges asset **packs** from many mods at once, so any modder ships their own
 config + assets and joins *without editing anyone else's files*. **ENC** is the reference pack (a set of modern-era
 units); a stranger's pack loads and merges right alongside it, with conflicts detected and reported. The aim is to make a
 custom Humankind unit something **anyone willing to take some effort** can build. See [**Multi-Mod.md**](Multi-Mod).
 
-Custom units ride the game's own GPU-instanced renderer, so **instances are free** — the cost is the number of distinct
-model *types* loaded, not units on screen.
+Custom units ride the game's own GPU-instanced renderer, so **repeated instances are cheap** — the mesh-buffer/asset
+cost is per distinct model *type*, not per unit on screen (each visible instance still carries the game's normal
+render/cull cost).
 
 > **Two halves, one contract.** The **HAF Authoring Tools** (bake, in the Unity editor) and a **runtime plugin**
 > (inject, in the game) talk only through a small JSON pack registry — so the tooling and the injector stay fully
@@ -63,8 +71,18 @@ custom-WAV movement sound, and a runtime-hot-loaded skin or tint, all from the s
 - **Fire-on-attack** — a baked clip plays once, on the unit's combat action (e.g. a howitzer barrel that elevates only
   when it bombards), via Humankind's own combat event bus.
 - **Turret aim** — a turret yaws to track its target by retargeting the engine's own aim slot (no per-frame trig).
+- **A static model becomes a moving vehicle — no Blender knowledge** — the **Vehicle Lab** probes a raw model into
+  parts; mark what moves (**wheels**, **caterpillar tracks**, turret + gun, or a helicopter's **main + tail rotor**)
+  and it generates the rigged, spin-animated source the bake consumes. Its probe also classifies **interior parts**
+  (escape-ray sampling: provably-never-visible cockpit gear, engine guts) so hidden geometry is stripped before it
+  costs shared GPU vertex budget — 28% of the test helicopter's vertices.
 - **Borrow or freeze the donor's motion** — strip your model's rotor and the donor's spinning rotor shows through; or
   *Freeze donor animation* to pin a rigid model still while it glides tile-to-tile.
+- **Fly the donor's animation on YOUR rig** — *Use donor animation clip* plays the donor's complete original motion
+  (a helicopter's hover bob, main rotor, canted tail fan) natively on your baked skeleton: the plugin rebases the rig
+  to the donor's rest conventions and the Vehicle Lab authors rotor bones as axle frames, so the clip channels land
+  exactly on your parts. Plus **eased, banked turns** on move orders instead of the engine's facing snap
+  (live-tunable). The measured engine contract: [docs/Donor-Clip-Flight.md](Donor-Clip-Flight).
 
 **Textures**
 - **Correct, isolated skins** out of the box — glTF/OBJ V-convention reconciled, off-tile UVs shifted back in range, and
@@ -89,6 +107,9 @@ custom-WAV movement sound, and a runtime-hot-loaded skin or tint, all from the s
 - **Guided authoring** — Pick-driven clip/bone/hide fields, an embedded interactive 3D preview, auto-detected game and
   Blender paths, and an in-game **F8** scan/feedback window.
 - **Backup & Restore** — a guarded, additive snapshot of everything ENCReload's git doesn't track.
+- **Headless CLI** — re-bake a model and run the full Humankind mod **build + deploy** from the command line (Unity batch
+  mode), reusing the exact code the editor buttons call — so scripts, CI, or an AI agent can drive HAF without the GUI.
+  See [Headless-CLI.md](Headless-CLI).
 
 > **Polishing:** moving **caterpillar tracks** (treadize) run in-game, with a remaining idle micro-twitch to smooth out;
 > the **death / battle-start war-cry** creature voices are built and awaiting in-game verification. See [CHANGELOG.md](Changelog).
@@ -141,14 +162,14 @@ Built to work on a stranger's machine, not just the author's:
 ## Models & licenses
 Model files aren't committed — download each per its license, point the Factory's **Model file** at it, and bake (the
 converter extracts it into `Assets/FactorySource/<name>/`, which stays out of the shipped mod). Authors + licenses in
-[**CREDITS.md**](https://github.com/sswelm/HumankindAssetFramework/blob/master/CREDITS.md) (CC-BY requires attribution).
+[**CREDITS.md**](CREDITS) (CC-BY requires attribution).
 
 ## License
-All code, scripts, and docs in this repo are **MIT** ([LICENSE](https://github.com/sswelm/HumankindAssetFramework/blob/master/LICENSE)) — fork the plugin, vendor the injection
+All code, scripts, and docs in this repo are **MIT** ([LICENSE](LICENSE)) — fork the plugin, vendor the injection
 path, build on it. Two things the MIT grant does *not* cover, because they aren't ours: the game internals the docs
 describe (decompiled `Amplitude.*` code remains Amplitude Studios' property; the required game DLLs are gitignored
 and must be copied from your own install), and any 3D model you bake (each stays under its own license — see
-[CREDITS.md](https://github.com/sswelm/HumankindAssetFramework/blob/master/CREDITS.md)). The ENC mod's own game-data content lives in the
+[CREDITS.md](CREDITS)). The ENC mod's own game-data content lives in the
 [ENCReload](https://github.com/sswelm/ENCReload) repo and is all-rights-reserved there.
 
 ## Config
@@ -161,14 +182,17 @@ The plugin's own cfg (`…\community.humankind.haf.cfg`) — press **F8** in-gam
 
 ## Documentation
 
+📖 **Docs site:** **<https://sswelm.github.io/HumankindAssetFramework/>** — the full documentation as a browsable static
+site, generated from [`/docs`]().
+
 > **For AI agents:** the machine-readable entry point is [**`llms.txt`**](llms.txt) — fetch it raw at
 > `https://raw.githubusercontent.com/sswelm/HumankindAssetFramework/master/llms.txt`. It maps the whole doc set with
-> links that resolve to public raw Markdown, so an agent can crawl everything with no authentication. (The GitHub
-> *Wiki* is the human-browsable mirror; point AIs at the raw docs, not the rendered wiki HTML.)
+> links that resolve to public raw Markdown, so an agent can crawl everything with no authentication.
 
 The full documentation set, grouped by task (get started · author · ship a pack · internals · project), is indexed in
 [**docs/README.md**](Home). The fastest starting points:
 
+- **Find the right tool:** [Editor-Tools.md](Editor-Tools) — every authoring window under `Tools ▸ HAF`, what it does, and what it writes.
 - **Add a model:** [Factory-Manual.md](Factory-Manual) — every field, the static + animated workflows, troubleshooting.
 - **Animate a model:** [Animated-Models.md](Animated-Models) — can HAF import *your* model? The plain-language answer.
 - **Ship your own pack:** [Multi-Mod.md](Multi-Mod) — the pack format and the `haf_packs/` drop folder.

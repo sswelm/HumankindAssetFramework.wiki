@@ -12,6 +12,42 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
 
 ## Units & animation
 
+- **TURN EASE — flown turns instead of the facing snap (2026-08-04, same day as the flight milestone).** The
+  engine snaps a pawn's facing instantly on a move order; the Comanche now **sweeps** to its new heading at a
+  capped rate and **banks into the turn**, composed under the nose-down attitude machinery. Every angle eases
+  (180s included) while teleports/battle placement snap naturally — the per-pawn state is position-matched, so
+  a jumped pawn simply starts fresh at the target heading. Live-tunable in-game via `enc_turnease.txt`
+  (rate/bank, ~1/s poll) — dialed to feel on the first flight. Spotted as a gap by **shakee** on the milestone
+  video within minutes of posting; built and verified the same evening. Per-model Factory fields are the
+  planned graduation. See [docs/Donor-Clip-Flight.md](Donor-Clip-Flight).
+- **DONOR-CLIP NATIVE FLIGHT — the donor's own animation on our rig (2026-08-04).** The Comanche now flies with
+  the donor gunship's **complete original animation** — hover bob, main rotor flat on the mast, tail fan spinning
+  in its own **canted** ring — driving OUR baked mesh natively (`useDonorClip`, now a Factory checkbox). Cracked
+  with instruments, not guesses: a `[Rest]` skeleton dump (donor rigs keep ALL rests identity; ours carried the
+  glTF -90°X on bone 0 and the facing rotation on Root — each **conjugates** every animated descendant, because
+  the engine composes clips ON TOP of rests) and a `[DonorAxis]` decoder that read the donor channels straight
+  from the GPU records (ch2 main = pure local-Y spin ~18°/frame; ch3 tail = pure local-X ~36°/frame). The fix is
+  two-sided: the plugin **rebases the injected skeleton at registration** (ancestors → identity rests with world
+  positions preserved — and it MUST run before `AnimationManager.Apply`, which snapshots BoneInfos into the GPU;
+  leaf rotor bones keep their orientation), and the Vehicle Lab **authors the axle frames** (main-rotor bone
+  local Y = mast, tail-fan bone local X = the canted fan axle). Five failure modes catalogued on the way
+  (index-shifted channels, rolled axis, orbiting rotor, vertical loop, stale-rig rebake) — the full contract
+  and catalog: [docs/Donor-Clip-Flight.md](Donor-Clip-Flight). Plus a live `enc_rotortrim.txt` dial
+  (constant BR-slot tilt, re-applied to live pawns ~1/s, no relaunch) kept inert as a finishing tool.
+- **A HELICOPTER WITH ITS OWN SPINNING ROTORS — and the four-mechanism ghost hunt (2026-08-03/04).** The RAH-66
+  Comanche now flies with **its own main + tail rotor spinning** (Vehicle Lab Rotor/Tail-rotor roles → continuous
+  bake) instead of borrowing the donor gunship's. Getting there uncovered — and defeated — FOUR stacked mechanisms
+  that together were the old "a donor's rotor can't be removed" wall: (1) gunship-class units spawn a **squadron
+  of pawns** via the air hardcode (formation dummies don't cap them) → stacked copies of the model; fixed by
+  keep-first-hide-rest (`hideSubPawns`); (2) our own `respawnAfterLoad` **leaked live sub-pawns** per attempt →
+  off for own-rotor models; (3) one leaked pawn kept the **pre-injection donor cache** → the cached-struct repair
+  (SRCFIX); (4) the last ghost — a translucent rotor that survived crushing every vertex of every ContentLayer,
+  every pawn sweep, and a full renderer census — was **not geometry at all**: the donor's Mecanim-event **VFX
+  billboard**, a 2D rotor sprite (the user's "it has no depth" observation cracked it), dropped by the July-era
+  `silenceDonorVfx` flag. One registry flag; four hours of elimination to learn which one. The live **ghost-bisect
+  tool** (file-driven in-session vertex surgery: crush/restore/census, no relaunches) ships from the hunt.
+  Planned: a per-NAME VFX filter (`silenceDonorVfxNames`) to drop only the rotor sprite while keeping other donor
+  effects, and a `moveTilt` nose-down attitude while moving (wired, dormant).
 - **HAND PROPS — a weapon on a custom skeleton (2026-07-19).** The Combine soldier **carries a textured M60**,
   gripped correctly through idle, run, combat stance, and sustained fire. The donor (a vehicle) has no weapon
   slots, so the plugin constructs the pawn fragment itself and glues the Prop-Lab mesh to the injected skeleton's
@@ -103,6 +139,21 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
 
 ## Authoring tools
 
+- **Vehicle Lab: helicopters + interior-part detection (2026-08-03).** Two new part roles rig a **rotorcraft** the
+  same no-Blender way as a wheeled vehicle: **Rotor** (`R`) and **Tail rotor** (`L`). Each rotor fuses into **one
+  hub bone** (proximity clustering would shred a wide blade disc into pinwheeling halves — the RAH-66's 18-unit
+  disc proved it): the main rotor pivots on its central hub part and spins about that hub's own *pole-to-pole*
+  axis, the tail fan pivots on its blades' centroid and spins about the axis *perpendicular to the duct ring*,
+  with an own Auto/X/Y/Z override + **yaw/pitch trim sliders** for the last degrees by eye. Rotors are exempt from
+  the wheels' rolling-contact speed scaling (it span the small tail fan ~3.6× too fast), Verify understands them
+  (1 hub per group; car-only symmetry checks skipped), and new preview aids — **Pause**, **one-frame step ◀/▶**,
+  a **Level line** at rotor height — make the axle judgeable. Preview-verified on the RAH-66; in-game bake pending.
+  Same day, the probe gained **escape-ray visibility classification**: every part is tested for a straight
+  line-of-sight to infinity, and a **Visibility switch** (All / External / **Interior only**) surfaces the parts
+  that are *provably never visible* — cockpit gear, engine guts — for a one-key **Ignore** sweep. On the RAH-66 it
+  found 47 interior parts worth **28% of the model's vertices** (11,042 → 8,651 in the generated rig), budget
+  returned to the shared GPU vertex pool. Deliberately conservative: a part that peeks through any opening counts
+  as external.
 - **The Vehicle Lab — any static vehicle model becomes that unit, no Blender knowledge (2026-07-25).** A dedicated
   window "vehicleizes" a raw model: headless-probe its parts (a 3,350-shard game rip included), mark wheels &
   turret with a keyboard-driven review UI (zoom-highlight preview, classification filters, height-slab sliders,

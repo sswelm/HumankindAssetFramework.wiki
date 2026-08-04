@@ -4,8 +4,10 @@
 - [Changelog](Changelog)
 
 **Author content**
+- [Editor-Tools](Editor-Tools)
 - [Factory-Manual](Factory-Manual)
 - [Animated-Models](Animated-Models)
+- [Donor-Clip-Flight](Donor-Clip-Flight)
 - [Textures](Textures)
 - [Game-Sound-Lab](Game-Sound-Lab)
 
@@ -34,5 +36,6 @@
 - [Review-Backlog](Review-Backlog)
 - [Testing](Testing)
 - [Ecosystem-Survey](Ecosystem-Survey)
+- [Headless-CLI](Headless-CLI)
 - [Building](Building)
 - [Backup](Backup)

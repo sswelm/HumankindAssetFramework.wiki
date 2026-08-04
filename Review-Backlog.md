@@ -16,7 +16,8 @@ by when they'll bite.
   un-stripping risked re-introducing the drone's unscaled-translation wobble. Rationale: legacy rigs have a sane rest
   by definition, and for them the fold was a near-no-op (frame-0 pose ≈ rest) — so gating it off converges on the
   same output. **Bake-level verification DONE** (same day): smoke test 14/14 with the howitzer fresh-baked
-  `animated-legacy` through the gated pipeline. Remaining: eyeball the howitzer in-game after the next REAL re-bake.
+  `animated-legacy` through the gated pipeline. **In-game verification DONE (2026-08-02)** — the howitzer checked out
+  correctly after a real re-bake.
 
 ## Worth fixing before the next model of the affected kind
 
@@ -113,6 +114,17 @@ by when they'll bite.
   third-party pack never touches an `enc_*` path. **Verified in-game same day** (first session clean: new identity
   loads, settings carried, units/districts/audio normal). Still open for the package release: hardcoded paths,
   package scaffolding. (The `ENCAccessProof` C# namespace + project filename were renamed to `HumankindAssetFramework` on 2026-08-01; the local repo FOLDER is the last leftover — a manual `git mv`/reclone when convenient.)
+- **Pack pre-flight validator (third-party author DX)** — *legitimate gap, not yet built.* Today pack **structure**
+  resolution is loud and human-readable (malformed JSON, duplicate `modId`, missing `dependsOn`, cycles, conflicts →
+  clear warnings + `haf_load_report.txt`), and bad input fails *soft* (never crashes). But there's **no entry-level
+  content validation**: a wrong bone name, an unresolvable GUID, or a missing texture path degrades silently rather
+  than producing a "pack X, entry Y: bone `Z` not found" message. For a distributable framework this is a real
+  barrier to entry for external authors. Build a **pre-flight linter** (editor button + a boot-time pass) that checks
+  each entry's referenced assets/bones and reports mismatches in plain language before render. Fits the "guided, not
+  guessy" design goal; scoped for the package phase. (Raised by an external review 2026-08-02; the structure half was
+  already done in the 07-14/07-19 multi-mod work.) **Designed** — see
+  [Pack-Validator-Design.md](Pack-Validator-Design) (what to validate, editor vs boot-time surfaces, message format,
+  phasing); build remains.
 
 ## Future feature seams (mapped, not built — the discovery is done, only the build remains)
 
@@ -125,18 +137,32 @@ by when they'll bite.
   wrap link's velocity equals the run direction, speed-matched on the exact belt path. Prereq: none — build
   whenever tread bone budgets start pinching again (or for the twitch-ceiling escape).
 
-- **Normal-map (and ORM) atlas support (shelved 2026-07-24).** Today the bake produces a SINGLE albedo atlas and the
-  runtime injection NEUTRALIZES the donor's PBR (flat albedo). To render surface detail (normals/roughness/metallic), the
-  Factory would need to bake a matching **normal atlas** repacked to the combined-atlas UVs, and the injector would wire it
-  into the pawn material's normal slot instead of clearing it. Low priority: at map zoom (~80px units) the payoff is
-  marginal, which is why flat-albedo was chosen. TEST CANDIDATE READY: the **Ehrhardt armored car** has its `_Normal`
-  (+ `_ORM`) maps exported alongside the albedo, so it's a drop-in test bed if/when this is built.
-  **Related same-bucket gap — UDIM / multi-tile textures:** the bake assumes ONE texture per material in a single 0–1 UV
-  tile. Higher-fidelity source assets (e.g. the armored car's *cinematics* mesh + its 5-tile `.1001–.1005` UDIM camo
-  variants) can't be consumed directly. Today's escape hatch is a manual Blender **texture-transfer bake** (paint the
-  hi-res/UDIM source, bake down onto the single-tile game UVs) — no pipeline change needed, just per-model effort. A real
-  pipeline feature would be UDIM assembly at bake time. NOTE: a mesh authored with single-tile UVs (the armored car's
-  *game* mesh) needs none of this — it bakes fine on the current flat-albedo path.
+- **Normal-map atlas support (shelved 2026-07-24; the one real UV-pipeline gap for the Ehrhardt's `Textures/` set).**
+  Today the bake produces a SINGLE albedo atlas and the runtime injection NEUTRALIZES the donor's PBR (flat albedo). The
+  **albedo half of a source set is already consumable** — bake the `BaseOp` down onto the game-mesh UVs — but the
+  **`_Normal` maps are not processable at all**; that is the missing pipeline. To render surface detail the Factory would
+  bake a matching **normal atlas** repacked to the combined-atlas UVs, and the injector would wire it into the pawn
+  material's normal slot (`_BumpMap`) instead of clearing it.
+  **What "fully process `Ehrhardt_E_V/Textures/`" actually takes (read off the shipped files, not hand-waved):**
+  1. **UDIM assembly** — the chassis normal is **5 tiles** (`T_..._C_V*_Normal.1001–1005`) and the gun a single tile
+     (`T_..._G_V1_Normal`); assemble the UDIM set into one image before repacking. (Same assembly the albedo/UDIM note
+     below needs — build it once, feed both maps.)
+  2. **Tangent-correct repack — the real work.** A normal map can't be atlas-packed like albedo: for every UV island the
+     atlas rotates or flips, the normal's **R/G channels must be rotated/flipped to match**, or lighting inverts on those
+     islands. This is why it's a pipeline *feature*, not just a second texture slot.
+  3. **Normal-appropriate import** — linear (NOT sRGB) sampling, `TextureImporterType.NormalMap`, normal-safe
+     compression + mips; a naively-imported normal atlas is read as colour and lights wrong.
+  4. **Runtime wire-in, per variant** — point the pawn material's normal slot at our atlas instead of neutralizing it. The
+     set ships **5 variants (V1–V5)**, each with its own `BaseOp` + `Normal`, so this composes with the
+     runtime-retexture-variant axis (one skeleton/atlas, swap the pair per descriptor).
+  Priority moderate: at map zoom (~80px units) the payoff is subtle — but this is the concrete build if/when we want it,
+  and the Ehrhardt set is the ready test bed. Escape hatch today: bake the normal *into* the albedo's lighting in Blender
+  (static, no runtime normal response) — cosmetic only. (If a source set also ships ORM/roughness/metallic, the same four
+  steps extend to a packed ORM atlas + the material's metallic/smoothness slots.)
+  **Related same-bucket gap — UDIM / multi-tile ALBEDO:** the bake assumes ONE texture per material in a single 0–1 UV
+  tile, so the armored car's *cinematics* mesh + its 5-tile `.1001–.1005` UDIM camo can't be consumed directly. Escape
+  hatch is the same manual Blender **texture-transfer bake** onto the single-tile game UVs. NOTE: a mesh authored with
+  single-tile UVs (the armored car's *game* mesh) needs none of this — it bakes fine on the current flat-albedo path.
 
 - **✅ Aim-layer REMAP — SHIPPED as "turretize" (2026-07-24), verified in-game on the Ehrhardt armored car.** Built as
   the `TurretizeAimLayer` runtime handler: `turretBone` (substring) + `turretAxis` (Lab dropdown) retarget the
@@ -170,10 +196,10 @@ by when they'll bite.
   sub-pawn — the same neighborhood the audio investigation mapped) and gate it per opted-in unit. Later composable
   with a "replace with footprints" mode. Adds GROUND FX to the donor-matching criteria list (rotor/wheels, audio,
   ranged capability, aim streaming, now decals).
-- **Muzzle-flash relocate — 🔧 BUILT & DEPLOYED 2026-07-24, in-game fire test PENDING** (was: its own scoped session).
+- **Muzzle-flash relocate — ✅ VERIFIED IN-GAME 2026-07-24** (commit `1751b74` "muzzle endgame lands — flash, smoke and tracers on the tracking turret"; was its own scoped session).
   Implemented as the `muzzleBone` field + `Hk_MuzzleRelocate` prefix on `PresentationSubPawn.GetBoneTRS(string)` — see the
-  cracked mechanism + fix below; ArmouredCar set to `muzzleBone: "Turret"`. Remaining: confirm in-game that the flash now
-  anchors on the turret/gun (relaunch + attack). If the turret pivot reads too low/centre, pick a barrel-tip bone instead.
+  cracked mechanism + fix below; ArmouredCar set to `muzzleBone: "Turret"`. The flash now anchors on the turret/gun on
+  fire. (If a turret pivot ever reads too low/centre on another model, pick a barrel-tip bone instead.)
   On the Ehrhardt armored car the MG muzzle flash fires off-side ("mirrored"). ROOT CAUSE (verified): the donor is
   `Unit_Era6_Common_AntiAirGuns_01` (an anti-air gun — bones `Azimuth`, `bras-*`, `Canon_down_*`), and the flash is
   the projectile's **`Muzzle` FxEvolverMaterial** ("launch flash", `ProjectileAsset.muzzle`) — a TRANSIENT VFX (NOT a

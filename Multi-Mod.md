@@ -23,7 +23,7 @@ A pack is one JSON file with the schema wrapper around the familiar `models` arr
 }
 ```
 
-A copy-ready starting point is [`haf-pack.example.json`](https://github.com/sswelm/HumankindAssetFramework/blob/master/docs/haf-pack.example.json).
+A copy-ready starting point is [`haf-pack.example.json`](haf-pack.example.json).
 
 | Key | Meaning |
 |---|---|

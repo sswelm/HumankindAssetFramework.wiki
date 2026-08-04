@@ -2,8 +2,15 @@
 
 # HAF documentation
 
-Everything HAF documents, grouped by what you're trying to do. New here? Start with the
-[project README](Overview) for the overview, then come back here to go deep.
+**HAF gives a Humankind unit a genuinely custom 3D model** — a ship, vehicle, creature, or mech, animated and textured —
+not just a reskin of the game's existing (human) units, which is where modding stopped before. It also handles districts,
+pawn props, projectiles, textures, sounds, formations, and unit scaling, all from a JSON pack registry. You **supply the
+model** (a licensed download, a commission, or your own build); HAF bakes and injects it, coexisting with other mods'
+asset packs. Within engine bounds (rotation-only animation, a shared GPU budget).
+
+Everything HAF documents is below, grouped by what you're trying to do. New here? This index is the map; the
+[project overview and feature list](Overview) live on the repo home,
+then come back here to go deep.
 
 ---
 
@@ -13,8 +20,10 @@ Everything HAF documents, grouped by what you're trying to do. New here? Start w
 
 ## Author content
 The core authoring workflows — bake a model, animate it, texture it, add sound.
+- [**Editor-Tools.md**](Editor-Tools) — the **editor reference**: every window under `Tools ▸ HAF`, its menu path, what it does, and which registry it writes. Start here to find the right tool.
 - [**Factory-Manual.md**](Factory-Manual) — the main guide. Every field, the static and animated workflows, and a troubleshooting table. **Start here to add a model.**
 - [**Animated-Models.md**](Animated-Models) — can HAF import *your* model? The plain-language answer in three levels (clean rigs → rigid-part machines → full character rigs). **Start here for animation.**
+- [**Donor-Clip-Flight.md**](Donor-Clip-Flight) — play the **donor's own animation on your custom rig** (`useDonorClip`): the measured engine contract (channels-by-index, rest∘delta, axle frames), the workflow, and the failure catalog. Proven on the helicopter.
 - [**Textures.md**](Textures) — the atlas pipeline: every knob, the complete failure catalog, and runtime re-skins.
 - **Unit & creature audio** — engine/movement sounds, custom WAVs (the Sound Studio), and creature voices live in [Factory-Manual.md](Factory-Manual) §13–14.
 - [**Game-Sound-Lab.md**](Game-Sound-Lab) — game-*wide* sound overrides: silence or replace any vanilla Wwise event (music, UI, ambience) by name, with in-game F8 audition.
@@ -28,7 +37,7 @@ Each axis adds custom content in a different place, from the same JSON registry.
 - [**Unit-Size.md**](Unit-Size) — resize any unit, vanilla included, incl. era-based scaling (data only, no bake).
 
 ## Ship a pack
-- [**Multi-Mod.md**](Multi-Mod) — the HAF pack format, the `haf_packs/` drop folder, how packs merge and conflict, and the load report. Read this to add assets **without touching ENC**. Template: [haf-pack.example.json](https://github.com/sswelm/HumankindAssetFramework/blob/master/docs/haf-pack.example.json).
+- [**Multi-Mod.md**](Multi-Mod) — the HAF pack format, the `haf_packs/` drop folder, how packs merge and conflict, and the load report. Read this to add assets **without touching ENC**. Template: [haf-pack.example.json](haf-pack.example.json).
 
 ## Understand the internals
 How the runtime actually works, for anyone extending the plugin.
@@ -47,13 +56,16 @@ Development-facing docs — status, review, testing, and the wider ecosystem.
 - [**Review-Backlog.md**](Review-Backlog) — the open review backlog.
 - [**Testing.md**](Testing) — the testing strategy: what's unit-tested, what's covered by in-editor instruments, and why.
 - [**Ecosystem-Survey.md**](Ecosystem-Survey) — every Humankind BepInEx plugin on GitHub and the techniques worth borrowing.
+- [**Pack-Validator-Design.md**](Pack-Validator-Design) — design note for the planned pack pre-flight validator (author-facing content validation); designed, not built.
+- [**Headless-CLI.md**](Headless-CLI) — the **headless CLI**: run model re-bake and the full Humankind mod **build + deploy** from the command line (Unity batch mode), so scripts / CI / an AI agent can drive HAF without the editor GUI. Built + verified.
+- [**Headless-CLI-Design.md**](Headless-CLI-Design) — the original design note behind it (superseded by the reference above).
 - [**Audit-2026-07-31.md**](Audit-2026-07-31) — a point-in-time project audit.
 
 ---
 
 **For AI agents** — the machine-readable map is
 [`llms.txt`](https://raw.githubusercontent.com/sswelm/HumankindAssetFramework/master/llms.txt) (public raw Markdown, no
-auth, fully crawlable). Point AIs at the raw docs, not the rendered wiki HTML.
+auth, fully crawlable), or the browsable site at <https://sswelm.github.io/HumankindAssetFramework/>.
 
 **Project history** — the dated milestone log (what was proven when, and the war stories behind it) lives in
-[../CHANGELOG.md](Changelog).
+[../CHANGELOG.md](../CHANGELOG.md).
