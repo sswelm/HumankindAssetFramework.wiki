@@ -84,9 +84,11 @@ custom-WAV movement sound, and a runtime-hot-loaded skin or tint, all from the s
   exactly on your parts. Plus **eased, banked turns** on move orders instead of the engine's facing snap, and
   **terrain hugging** — skim low over open country, climb only for built city districts (all live-tunable).
   The measured engine contract: [docs/Donor-Clip-Flight.md](Donor-Clip-Flight).
-- **Turn first, fire second** — any model with a per-model turn rate **sweeps** to its new heading instead of the
-  engine's instant facing snap, and a map bombard **waits for the pivot**: muzzle flash, shot sound, shell and the
-  model's recoil clip all hold until the barrel faces the target, then land together. [docs/Turn-Ease.md](Turn-Ease).
+- **Turn first, aim true, fire second** — any unit with a turn rate (HAF models via the Factory, **vanilla units**
+  via a Formation Lab link) **sweeps** to its new heading instead of the engine's instant facing snap, and a map
+  bombard **waits for the pivot**: recoil, muzzle flash, shot sound, smoke and shell all hold on one shared clock
+  and land together — aimed at the **true bearing** to the target, not vanilla's hex-quantized angle (up to 30°
+  off, hidden for years by the snap). [docs/Turn-Ease.md](Turn-Ease).
 
 **Textures**
 - **Correct, isolated skins** out of the box — glTF/OBJ V-convention reconciled, off-tile UVs shifted back in range, and
