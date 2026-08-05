@@ -8,6 +8,7 @@
 - [Factory-Manual](Factory-Manual)
 - [Animated-Models](Animated-Models)
 - [Donor-Clip-Flight](Donor-Clip-Flight)
+- [Turn-Ease](Turn-Ease)
 - [Textures](Textures)
 - [Game-Sound-Lab](Game-Sound-Lab)
 
