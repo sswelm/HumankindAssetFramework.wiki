@@ -41,7 +41,7 @@ bake and nothing to undo but a deleted line. Each is proven in-game with a shipp
 | Axis | What it does | Assets? | Deep dive |
 |---|---|---|---|
 | **Units** | Replace a unit's whole 3D model — static or **animated**, with per-model runtime behaviors | bake | [Factory-Manual](Factory-Manual) · [Animated-Models](Animated-Models) |
-| **Districts** | A district's on-map building, scoped to **one tile** | bake | [District-Visuals](District-Visuals) |
+| **Districts** | A district's on-map building — own model **and texture**, scoped to **one tile**, auto-leveled | bake | [District-Visuals](District-Visuals) |
 | **Pawn props** | Weapons & gear on a pawn's **attachment slots** — no whole-model replacement | bake | [Pawn-Props](Pawn-Props) |
 | **Projectiles** | The **munition mesh** a unit fires | bake | [Projectiles](Projectiles) |
 | **Formations** | **How many** models a unit fields and **how they're arranged** | data only | [Formations](Formations) |
