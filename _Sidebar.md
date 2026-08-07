@@ -21,6 +21,7 @@
 
 **Ship a pack**
 - [Multi-Mod](Multi-Mod)
+- [Wonder-Spike](Wonder-Spike)
 - [Pack-Validator-Design](Pack-Validator-Design)
 
 **Internals**
