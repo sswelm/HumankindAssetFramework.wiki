@@ -110,6 +110,23 @@ What finally broke the debugging loop was not a cleverer theory — it was a **m
 4. **Bytes over eyes.** Every "the file is corrupt!" accusation this day was wrong; every byte/pose diff was
    right. Measure chirality, don't eyeball crossed legs; measure pose rows, don't squint at stances.
 
+## The bake fails LOUDLY now (2026-08-16)
+
+Three long-standing traps used to ship a **broken rig with exit 0** — a silent bad bake you'd only catch in-game.
+The bake scripts (`Tools/rig_anim.py`, `Tools/deploy_convert.py`) now **abort with a clear error** instead:
+
+- **`RIGANIM ERROR: rest-fold did NOT converge …`** — the rest-normalization left a bone displaced (the "head off
+  shoulders" class). If you hit this, the source rig's rest pose and frame-0 pose genuinely disagree — check the
+  bind poses / parent scales, don't just re-run.
+- **`RIGANIM ERROR: transform_apply(rotation+scale) failed …`** — the conversion path couldn't fold object scale
+  into the data (the skeleton would ship ~100× off the mesh). Usually multi-user mesh data or a locked object.
+- **`DEPLOY ERROR: no animated parts to convert …`** — you ran the deploy conversion on a source with no per-part
+  TRS animation (node/matrix-level animation is unsupported), so there was nothing to rig. Either it's the wrong
+  source, or the parts were all culled.
+
+A green bake (`ANIMATED DONE` with `residual = 0.000000` and, on deploy models, `DEPLOY baked N bones` for N > 0)
+means all three guards passed. They never trip a valid bake — a converged fold reads ~1e-4, ~1000× under the floor.
+
 ## Symptom index
 
 | Symptom (in-game unless said otherwise) | Cause | Fix |
@@ -133,7 +150,7 @@ What finally broke the debugging loop was not a cleverer theory — it was a **m
 | Aim-layer suspicion during fire | the donor streams runaway angles (5000°+) — but at the INVALID bone index sentinel (0xFFFFFFFF): applied to nothing | exonerated; a throttled `[Aim]` log in ClearAimLayer shows what streams |
 | Model collapses flat onto the root, limbs flung (mech) | rig has NO skin weights — parts rigidly bone-parented; the join drops the binding, all verts fall to bone #0 (Unity warns) | fixed: conversion path converts bone-parenting to full-weight vertex groups (`rig_anim.py`) |
 | Skeleton ~100× off the mesh, rigid parts become a "wing" | wrapper empty with non-identity scale (mech: 0.010) survives export; Amplitude reads bind poses without it | fixed: conversion path flattens wrapper empties before `transform_apply` |
-| Huge stretch spikes in-game, Blender preview fine (detailed rig) | over Amplitude's 256-bone GPU skinning cap (mech: 332 bones) — verts on bone index >255 get garbage | fixed: zero-weight leaf bones removed to ≤240 (weighted bones untouched) |
+| Huge stretch spikes in-game, Blender preview fine (detailed rig) | over the **128-bone-INDEX** GPU wall — NOT 256 (mech: 222 bones; verts on bone **index >127** collapse — see *The 128-bone-index GPU wall* below) | keep bone indices ≤127: zero-weight leaf bones removed, and the deploy path pair-merges instanced link chains to ≤126 |
 
 ## The rotating-bone fling — the metre→centimetre sandwich
 

@@ -2,7 +2,7 @@
 
 # Code map — the HAF runtime plugin
 
-Where things live in the plugin (`C:\Repo\ENCAccessProof`, the BepInEx runtime half). The Unity editor/baker
+Where things live in the plugin (`C:\Repo\HumankindAssetFramework`, the BepInEx runtime half). The Unity editor/baker
 tooling is a separate project (`C:\Repo\ENCReload\Assets\Scripts\Editor\`); this map is the runtime only.
 
 ## Top level
@@ -11,7 +11,8 @@ tooling is a separate project (`C:\Repo\ENCReload\Assets\Scripts\Editor\`); this
 |---|---|
 | `Plugin.cs` | BepInEx entry point. Config binds, the Harmony hook **registration list** (every `Hk_*` / `Uni*Hook` must be listed here or it silently never patches), the per-frame `Update()` pump, and the F8 diagnostic window. |
 | `Prober.cs` | Standalone reflection prober / dev spelunking. |
-| `Patches/GameBinding.cs` | Startup compatibility report: resolves a catalog of the game types/members HAF binds to and logs `[GameBinding] OK` or a specific `NOT FOUND` warning (makes reflection drift loud). Plain `System.Reflection`, unit-tested. |
+| `Haf.Schema/HafModelSchema.cs` | The **shared model schema** (netstandard2.0 DLL): the ~66 fields stored identically by the editor's `ModelDef` and the plugin's `ModelEntry`, defined ONCE. Both classes **inherit** it (de-duplicated, no hot-path churn); ships next to the plugin (`ProjectReference`) — deploy both via `tools/deploy-plugin.sh`. GUID/bake/runtime-state fields stay on the two classes (divergent by design). |
+| `Patches/GameBinding.cs` | Startup compatibility report + the one place each game-type NAME lives (call sites bind via `GameBinding.<Type>`, not a scattered `Type.GetType`). Resolves a catalog of the game types/members HAF binds to (~124 members), logs `[GameBinding] OK` or a specific `NOT FOUND`, **and** writes a machine-readable `haf_bindings_report.txt` (next to `haf_load_report.txt`) every launch — a diffable `[ok]`/`[MISSING TYPE]`/`[MISSING MEMBER]` line per binding, so a game-update rename surfaces as one report line (headless-checkable) instead of a feature silently misbehaving. Plain `System.Reflection`, unit-tested. |
 | `Patches/` | The injection engine + Harmony patches (below). |
 | `Tests/` | xUnit suite over the pure registry/parse/era layer. See `docs/Testing.md`. |
 | `baker/` | STALE editor snapshot (do not edit/bake here) + LIVE `glbconv`/`Tools`. See `baker/README.md`. |
@@ -57,10 +58,14 @@ its own small field-only cache, `CachedField`, for its self-contained use.)
 
 - **A new Harmony hook only fires if it's added to the `hooks[]` list in `Plugin.cs`** — a missed registration
   is silent. The load line reports `patched/total` counting the methods actually patched (not "didn't throw").
-- Adding a **registry field** touches FOUR hand-synced places: the editor `ModelDef` (`ENCReload/…/ModelRegistry.cs`),
-  `ModelEntry`, and the plugin's two read paths — the Newtonsoft object parse **and** the regex fallback, both in
-  `ParseModels` (`UniversalInjectPatch.cs`). Miss one and the feature silently dies with no error. **After the edit, run
-  the drift guard:** `bash ../ENCReload/Tools/check_schema_parity.sh` — it asserts Newtonsoft == regex keys, every read
-  key is a `ModelDef` field, and the cast types agree. This is the schema single-source-of-truth mechanism (a full
-  auto-bound-POCO merge was deliberately declined; the guard monitors the duplication instead).
-- `ModelEntry` is a deliberately flat data object (the POCO split was declined); leave it as one type.
+- Adding a **registry field**: the ~66 fields stored identically by both classes are the **shared
+  `Haf.Schema.HafModelSchema`** — add it there ONCE (default = the field initializer) and both `ModelDef` (editor) and
+  `ModelEntry` (plugin) inherit it (compiler-enforced, can't drift). The plugin's primary parse is **generic**
+  (`m.ToObject<ModelEntry>()` in `ParseModels`), so a name-matching field maps automatically; only the GUID arrays
+  (`skel[]` → `sa/sb/..`) and `position` (Vector3 — Newtonsoft chokes on it, stripped + re-pinned by hand) are explicit.
+  What still hand-syncs: the **regex fallback** (malformed-JSON path) hand-lists every field — add the matching
+  `Regex.Matches` line there. **Then run the drift guard:** `bash ../ENCReload/Tools/check_schema_parity.sh` — it fails
+  loudly if the fallback lags the shared schema or the GUID hand-lists, or reads a key the baker never writes.
+- `ModelEntry` **inherits** `Haf.Schema.HafModelSchema` for the shared fields (de-duplicated via inheritance, no
+  hot-path churn); the POCO *decomposition* split is still declined. Keep runtime-state / divergent-GUID fields on
+  `ModelEntry` itself.

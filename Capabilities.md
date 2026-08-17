@@ -21,6 +21,14 @@ see the [Factory Manual](Factory-Manual).
   rest; the whole clip re-derived as pure rotations, in-bake verified), plus unit-clean export, topological bone
   renaming (the engine sorts bones alphabetically and needs parents first), and no-op root collapse. Verified with a
   **litmus rig** (12-deep chain of cubes) that exonerates the runtime for clean rigs.
+- **A district's building — model, texture, AND its own strategic footprint (2026-08-15).** A custom district renders
+  your 3D building on every tile it's built (other districts untouched), and — zoomed out to the strategic map — shows
+  **that same building as its footprint** instead of a generic decal, optionally **black-and-white** and **flattened to a
+  sheet**. The close-up↔strategic fade is a per-element GPU render-feature gate (not a camera swap), so the mesh is simply
+  kept drawing in every zoom band. Any district **migrates onto the scoped render path with one Bake**, multiple custom
+  districts **coexist independently**, and composed "pizza" districts (a building + a grove) render with **alpha-cutout
+  foliage** past the 255-primitive cap. All settings are authored per-district in the **District Factory**. Deep dive:
+  [District-Dedicated-Visual.md](District-Dedicated-Visual).
 - **Deploy-when-stopped — a model that reacts to *movement*.** Tick **Deploy when stopped** and the model **plays its deploy
   clip forward** when the unit stops (e.g. an M114 howitzer's trail legs spread + barrel elevates) and **snaps folded** while it
   travels — a per-unit *held state* driven by movement, not an event. It reuses the fire-on-attack sim→presentation bridge but
@@ -82,7 +90,7 @@ see the [Factory Manual](Factory-Manual).
   so thin parts survive) shrinks oversized models to fit the engine's shared mesh buffer. A **winding fix** rewinds
   faces outward so single-sided / CAD "sketch" meshes render single-sided instead of culling to invisible (e.g. a
   hovercraft skirt); a **double-sided** toggle is the heavier fallback for genuinely non-convex thin shells (a mixed
-  model — convex hull + non-convex fans — can use both). And **height-based UVs** map a simple vertical-gradient albedo by
+  model — convex hull + non-convex fans — can use both). And **height-gradient UVs** map a simple vertical-gradient albedo by
   height (black skirt low, grey hull high) so an untextured CAD model gets a usable skin without UV-unwrapping.
 - **Know the ceiling — it's vertices, not megabytes.** Custom meshes pack into a shared per-layer GPU buffer; the pawn
   layer (`MeshWithSkeletonParticleIndexBuffer`) is **~1,000,000 vertices / 6,500,000 indices / 2,500 meshes** as
@@ -184,7 +192,8 @@ the mechanics are detailed in [Animated-Runtime §3b](Animated-Runtime#3b-runtim
   been stress-tested across asymmetric host/client pack setups.
 - **Game updates fail loud, not silent.** HAF binds to the game's types by name via reflection (the cost of no source
   access), so a game update *could* rename one. Rather than misbehave silently, a startup **compatibility report**
-  (`GameBinding`) resolves a catalog of **31 core types/members** and logs exactly what's missing —
+  (`GameBinding`) resolves a catalog of **47 core game types + their hot-path members** (including the army-walk
+  root that respawn / facing / class-scan / census all hang off) and logs exactly what's missing —
   `[GameBinding] … type(s) + member(s) NOT FOUND (game update?)`, naming each one — stamped with the running game
   version against the last **verified** build (currently `1.30`). With per-hook fail-soft degradation on top, a
   game-update break is *localized and named*: the log tells you which binding drifted, instead of a silent malfunction.

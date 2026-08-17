@@ -49,8 +49,10 @@ That's the whole loop. Everything below is detail and the animated workflow.
 
 ### 3D resource
 - Dropdown of existing baked models (or `<New>`). Picking one **loads its settings** so you can re-bake with tweaks.
-- **Refresh** re-reads the registry. **Remove** drops the selected entry from the registry (the baked assets stay in the
-  project; the plugin just stops injecting it).
+- **Refresh** re-reads the registry. **Remove** drops the selected entry from the registry — one dialog offers
+  **Remove + delete files** / **Cancel** / **Remove, keep files**, so you either delete its baked assets in the same
+  step (whitelisted outputs only — unit portraits and other unit-side files are never touched) or keep them on disk;
+  the plugin stops injecting it either way.
 
 ### Resource name / Pawn description / Model file
 - **Resource name** — unique id; names all the baked assets (`<name>_Skeleton`, `<name>_Atlas`, …).
@@ -99,7 +101,7 @@ their settings and work together**:
 ### Mesh / shading *(ignored in Animated mode)*
 - **Normals** — `KeepModel` (artist's normals) / `Recalculate` (hard edges via the **Smoothing angle** slider) /
   `Faceted` (fully flat).
-- **Height-based UVs** — override UVs with V = normalized height, so a vertical-gradient albedo maps by height (black
+- **Height-gradient UVs** — override UVs with V = normalized height, so a vertical-gradient albedo maps by height (black
   skirt low, grey hull high). For untextured CAD models that just need a simple gradient skin.
 - **Winding fix (CAD/convex)** — rewind faces outward so single-sided / CAD "sketch" meshes render instead of culling to
   invisible. Lightest fix; assumes a roughly convex hull (vehicles/ships).
@@ -129,7 +131,7 @@ their settings and work together**:
   could be 128 MB. DXT1 sizes: 2048 ≈ 2 MB, 1024 ≈ 0.5 MB, 512 ≈ 0.1 MB, 256 ≈ 32 KB.) Re-bake to apply.
 - **Reduce to ~tris (0 = off)** — quadric-decimate a heavy model to about this many triangles (via Blender) to fit the
   engine's shared mesh buffer (~25k per model is the practical ceiling). It's a **ceiling, not a quota**: a model already
-  under it passes through untouched. No Blender? Use **Convert grid** instead (below).
+  under it passes through untouched. No Blender? Use **Weld & simplify** instead (below).
 - **Strip parts (names)** *(Pick)* — comma-separated object-name substrings to **DELETE from *your* model** before baking
   (each match takes its children too). The **mirror of Hide-donor**, but on your source mesh: use it to drop a part you
   don't want baked in — most importantly a **helicopter's own rotor(s)**, so the **donor's animated rotor spins through** in
@@ -142,7 +144,7 @@ their settings and work together**:
   leftover rotor). **Pick** reads the donor fragment names the plugin logged to `BepInEx\LogOutput.log` — so **launch the
   game once** with the model injected, then Pick. Runtime-only (takes effect on reload, no re-bake). *Can't* hide a
   donor's animated sub-parts (a rotor, spinning wheels) — those are baked at pawn spawn; pick a cleaner donor instead.
-- **Re-spawn after load (borrowed rotor fix)** — fixes a spawn quirk: the engine draws the **first** borrowed-rotor pawn of
+- **Respawn after load** — fixes a spawn quirk: the engine draws the **first** borrowed-rotor pawn of
   a model, *when it's created*, with its rotor ~1 unit low (every other instance is fine). Tick this and the plugin watches
   for any such unit appearing — on a save-load, built in a city, or dev-spawned — and near-instantly re-runs the game's own
   pawn rebuild on it, so the rotor comes out right every time (a brief one-time flicker as it rebuilds, no unit affected).
@@ -160,7 +162,7 @@ their settings and work together**:
   clip; if that frame isn't a neutral pose the model may rest at a slight static offset (no wobble, just held) — report it if
   so. It lives in **Runtime** (not the Animation section) because it's a runtime flag that acts on the *donor*, and the
   Animation section is disabled for the static models that use it.
-- **Convert grid** — GLB/glTF only. `0` = faithful (keeps UV seams — use for textured models). `>0` = vertex-cluster
+- **Weld & simplify** — GLB/glTF only. `0` = faithful (keeps UV seams — use for textured models). `>0` = vertex-cluster
   decimation **without Blender** (coarser; averages UVs across seams, so only for heavy *untextured* meshes).
 
 ### Texture / import
@@ -188,8 +190,8 @@ lowest triangle count with no visible loss: drop the count → Bake → watch th
 
 1. Pawn description (Pick) + Resource name.
 2. Model file (Browse).
-3. **Textured model?** leave **Convert grid = 0** (preserves UV seams). Untextured CAD model? consider **Height-based
-   UVs** or a **Convert grid > 0**.
+3. **Textured model?** leave **Weld & simplify = 0** (preserves UV seams). Untextured CAD model? consider **Height-based
+   UVs** or a **Weld & simplify > 0**.
 4. **Renders invisible / see-through in-game?** it's a single-sided/CAD mesh — enable **Winding fix**, or **Double-sided**
    for non-convex shells.
 5. **Heavy model?** set **Reduce to ~tris** (default 24000). Overflowing the shared buffer drops geometry silently.
@@ -300,11 +302,11 @@ strategic map.
 | **Body wobbles / "unbalanced flywheel"** | The clip animates the whole body → set **Animate only bones** to just the spinning group (e.g. `prop`). |
 | **A donor part shows through** (rotor, extra mesh) | **Hide donor meshes → Pick** it (after one launch so it's logged). If it's an *animated* donor sub-part, it can't be hidden — pick a cleaner donor. |
 | **Model bobs / wiggles / wobbles** (a rigid model on a hovering donor — e.g. an airship on the Recon-Drone donor) | Your static mesh is inheriting the **donor's** idle/move animation. Tick **Freeze donor animation** (Runtime section) — the plugin pins the donor's pose so the mesh holds rigid, and it still glides tile-to-tile. Static models only; no re-bake. Different from the "unbalanced flywheel" row (that's a model's *own* clip animating its whole body — use **Animate only bones**). |
-| **First unit's borrowed rotor sits ~1 low** (after a load, or on a freshly built/spawned unit; other instances fine) | An engine spawn race on the first pawn of the model, at creation. Tick **Re-spawn after load** on that model — the plugin rebuilds the unit's pawns right after it renders and the rotor comes out right (tune `Factory/RespawnDelayFrames` in the plugin cfg if it's briefly visible). Registry flag, no re-bake. |
-| **Bake fails: "needs Blender"** | Install Blender or set its path in **Settings**. For static decimation without Blender, use **Convert grid** instead of Reduce-to-tris. |
+| **First unit's borrowed rotor sits ~1 low** (after a load, or on a freshly built/spawned unit; other instances fine) | An engine spawn race on the first pawn of the model, at creation. Tick **Respawn after load** on that model — the plugin rebuilds the unit's pawns right after it renders and the rotor comes out right (tune `Factory/RespawnDelayFrames` in the plugin cfg if it's briefly visible). Registry flag, no re-bake. |
+| **Bake fails: "needs Blender"** | Install Blender or set its path in **Settings**. For static decimation without Blender, use **Weld & simplify** instead of Reduce-to-tris. |
 | **Re-baked static model is 90° off / tipped up in-game** (preview looks fine) | An older Factory shipped a **stale skeleton** on re-bake (the static outputs were overwritten in place, so the skeleton baked from cached geometry). Fixed now — the static path deletes its outputs and force-reimports before baking the skeleton, so a re-bake matches a first bake. Just **re-bake → rebuild → relaunch**. |
 | **Texture looks stale in the editor** | A Unity texture-residency quirk after a multi-material bake — open the source textures in the Project view and back. The in-game result is correct. |
-| **Multi-material GLB comes out untextured / grey** | Fixed — `glbconv` now emits `usemtl` groups + a `.mtl` (and solid-colour swatches for flat parts), so a multi-material GLB atlases like FBX. **Re-bake** an older GLB model to pick this up (it was baked before the converter preserved materials). Keep **Convert grid = 0** (faithful mode; material grouping only runs there). |
+| **Multi-material GLB comes out untextured / grey** | Fixed — `glbconv` now emits `usemtl` groups + a `.mtl` (and solid-colour swatches for flat parts), so a multi-material GLB atlases like FBX. **Re-bake** an older GLB model to pick this up (it was baked before the converter preserved materials). Keep **Weld & simplify = 0** (faithful mode; material grouping only runs there). |
 | **Baked skin is flat / missing in-game but looks perfect in Blender** (no error) | The model UV-maps into a **non-[0,1] tile** (e.g. the whole hull sits in V 1→2) and leans on the shader's texture **wrap** to repeat the skin. Blender wraps, so it looks right there; the atlas baker packs each texture into a fixed rect and **can't wrap**, so out-of-range UVs sample *outside* the rect and the skin vanishes. Fixed — `glbconv` now **integer-shifts** each island's UVs back into [0,1] before the V-flip (integer shift, so it never tears tile-crossing triangles). **Re-bake** with **"Keep extracted texture" unticked** (static path: that also re-extracts the OBJ) to pick it up. Diagnose by checking the extracted `FactorySource/<name>/<name>.obj` `vt` range — if U/V aren't within [0,1], that was it. Note: genuine *repeat*-tiling (a small texture meant to span [0,N] and repeat N×) still isn't atlas-supportable — none of the shipped models need it. |
 | **Multi-material model bakes all-grey (at 512) or near-black (Keep black on)** — camo/markings gone (no error) | Same non-[0,1] UV cause as the row above, but the materials each sit in a *different* tile, so `glbconv`'s single **global** shift can't gather them. The atlas remapper now also **folds per-vertex** (`u -= floor(u)`) when placing each sub-mesh into its rect, which does cover the per-material case. **Re-bake** to pick it up. (If you saw *grey* it was the near-black→grey neutralize masking the miss; *black* is the raw miss with **Keep black** on.) Proven on the AH-1 Cobra (51 materials, U 0→23). Diagnose per-material with `awk` grouping the OBJ's `vt` by `usemtl`. Once mapped correctly, remaining softness is just **Atlas size** — bump 512→1024/2048 for crisp markings. |
 | **Bake FAILED: `IndexOutOfRangeException` in `MeshCollection.ImportMeshes`** (any animated model) | The animated **skeleton bake** (`Skeleton.Reimport`) reads **tangents** off the skinned mesh; with none, Amplitude indexes an empty tangent array and throws. Fixed: the animated path **always keeps tangents** (`importTangents = CalculateMikk`), regardless of material count — the tangent-strip size optimization is **static-path-only**. (It bit twice: the multi-material howitzer, then the single-material drone.) The baker now also dumps a `SKMESH … bones=/bindposes=/maxBoneIdxUsed=/tangents=` line before the bake and flags a bone-index mismatch, so the opaque crash becomes a readable cause. Related: the **weld pre-pass** is single-material **and single-bone** only (welding across bone-part seams corrupts skinning). If you hit this after a baker change, check the `SKMESH` line — `tangents=0` on an animated model is the tell. |
@@ -810,7 +812,7 @@ one clip per role folder, and the game loads the resulting ClipCollections by GU
   the registry entry.
 - **Save (no bake)** — write the registry entry only (assets untouched): the way to tweak Behavior flags/sliders.
   Relaunch the game to see it; the mod bundle is unchanged.
-- **Remove** — drop the entry from the registry (baked assets stay on disk).
+- **Remove** — drop the entry from the registry; the dialog lets you also delete its baked assets (whitelisted outputs only) or keep them on disk.
 
 ### Safety nets
 The `animated` flag is **derived, not trusted**: an entry carrying animation config (named clip, behaviors, bone
@@ -919,12 +921,14 @@ in the Animation Lab.
   the wrapper survived to export as a scaled root node — Unity folds it into the mesh but Amplitude reads bind poses
   *without* it, leaving the skeleton ~100× off the mesh (rigid verts fling into a "wing"). The rig is un-parented with
   the transform kept and the empties deleted, so export nodes are identity.
-- **Bone cap ≤ 240** *(both paths; only fires over the limit)*. Amplitude's GPU crowd-skinning caps at **256 bones**;
-  verts weighted to a higher bone index get garbage transforms (huge stretch spikes in-game, invisible in Blender —
-  the mech had 332 bones, 4084 verts flung). Zero-weight **leaf** bones (IK targets, `_end` markers, detail nodes) are
-  removed iteratively until under budget — removing an unweighted bone never moves a vertex, and weighted limb/gun
-  bones are never leaves, so the animation is untouched. Proven rigs under the limit (soldier 62, howitzer ~27) stay
-  byte-identical.
+- **Bone-index wall = 128** *(both paths; only fires over the limit)*. Amplitude's GPU crowd-skinning breaks past bone
+  **index 127** — NOT 256 (that figure is stale; see *The 128-bone-index GPU wall* in Animation-Pitfalls). Verts
+  weighted to a higher index get garbage transforms (huge stretch spikes in-game, invisible in Blender — the mech's
+  **222** bones put its wing verts past index 127 and flung them). Zero-weight **leaf** bones (IK targets, `_end`
+  markers, detail nodes) are removed iteratively, and the deploy path additionally pair-merges instanced link chains
+  (→ ≤126), until every vert's bone index is under the wall — removing an unweighted bone never moves a vertex, and
+  weighted limb/gun bones are never leaves, so the animation is untouched. Proven rigs under the wall (soldier 62,
+  howitzer ~27) stay byte-identical.
 
 Then the conversion proper:
 
@@ -971,7 +975,7 @@ every bone** — verify with a text editor on `Assets/Resources/<name>_Skeleton.
 | Deep chains (fingers, head) scrambled, shallow parts fine | Bone-name sort order | Automatic (topological rename) on the conversion path |
 | Model collapses flat onto one point, limbs flung; Unity console warns "verts with no weight → bone #0" | Rig has NO skin weights — parts rigidly bone-parented (common downloaded mech/vehicle rigs) | Automatic on the conversion path (bone-parenting → full-weight groups) |
 | Skeleton ~100× off the mesh; rigid parts fling into a "wing" | Wrapper empty with non-identity scale survives to export | Automatic on the conversion path (wrapper-empty flatten) |
-| Huge stretch spikes on a detailed rig (fine in Blender's preview) | Over Amplitude's 256-bone GPU skinning cap | Automatic (zero-weight leaf bones removed to ≤240) |
+| Huge stretch spikes on a detailed rig (fine in Blender's preview) | Over the 128-bone-INDEX GPU wall (bone index >127; NOT 256) | Automatic (zero-weight leaf bones removed; deploy path pair-merges link chains to ≤126) |
 | Model won't turn with movement | The plugin was clearing the game's facing layer | Fixed globally — cleared only for artillery models now |
 | "Is it my model or the pipeline?" | — | Bake `Tools/make_litmus.py`'s chain-of-cubes rig; if it renders straight in-game, the pipeline is fine — it's the model |
 

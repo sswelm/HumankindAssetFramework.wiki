@@ -27,7 +27,25 @@ rendered pawn: `SkeletonId`, `ObjectSpace` TRS, `Pose0..Pose8` blend slots, the 
 **The plugin (`UniversalInject`):** a Harmony postfix at registration time (`AnimationLoad`) and one on
 `PawnManager.AddPawnEntry` — the per-frame pose write.
 
-## 2. Registration (once per session, at AnimationLoad)
+## 2. Registration (at AnimationLoad + every save-reload)
+
+> **`AnimationLoad` fires once per PROCESS, not per save-load** (proven 2026-08-16: a two-save load-order
+> repro logged `EnsureRegistered` exactly once, even across a **main-menu** round trip). So the plugin **cannot**
+> rely on it to re-arm when a *second* game session starts in the same app run — the game rebuilds its
+> `AnimationManager` (fresh skeleton/mesh slots), but our registration would stay bound to the first session's
+> manager. Left unfixed, an animated custom unit skins against stale slots and **tears** (a save-load), or a
+> unit built in a **New Game** after a load repoints onto stale registration.
+>
+> The re-arm therefore also hangs off the seams that DO fire per session:
+> - **`PawnManager.Load`** — the **universal** seam: fires on *every* session (save-load, in-session reload,
+>   **and a New Game**). This is what closes the new-game gap. (Piggybacks the `Hk_AnimatedBonePoolHeadroom` hook.)
+> - **`Sandbox.Load`** — save-load only; used additionally so the **district** axis gets its reset
+>   *synchronously* (it must beat the district presentation hooks — see §5 and the district docs).
+>
+> All triggers just set a flag (`RequestReloadRearm`; the hooks may run off the main thread) that is consumed on
+> the next main-thread `Update` (`ConsumePendingReloadRearm → RearmModelRegistration`), which unlatches
+> `registered` and drops session-scoped state; `RepointMatch` then lazily re-registers into the new manager as
+> each unit's addon loads. Multiple triggers per load coalesce into one consume. See §5.
 
 1. The plugin loads each registry model's ClipCollection by GUID and **appends it to the private
    `loadedAnimationClipCollections` array *before* `Apply()` runs** — Apply's builder then bakes our clip into the
@@ -76,8 +94,9 @@ one-off. There is **no managed per-frame per-bone loop** — a common wrong assu
   ramps (`ProcessDeployState`), formation/respawn scans, and movement audio each run behind a frame-modulo gate —
   ~10–20×/s, not every frame (`Combat.cs`: `stateFrame % 3` / `deployFrame % 3` ≈ 20×/s; era re-scale polls every
   2 s). The per-frame hook only *consumes* their published result.
-- **Registration is once per session** (§2): clips and skeletons resolve to cached `AnimationId`s at `AnimationLoad`,
-  never per frame — so there are no string-keyed clip lookups in the hot path.
+- **Registration is once per load** (§2): clips and skeletons resolve to cached `AnimationId`s at `AnimationLoad`
+  (and re-resolve on each save-reload via the `Sandbox.Load` re-arm), never per frame — so there are no
+  string-keyed clip lookups in the hot path.
 - **Cost scales by model *type*, not instance.** The GPU mesh buffer is the real ceiling, spent per distinct model
   type — see [Vertex-Budget](Vertex-Budget). A hundred *instances* of one animated model is cheap; a hundred
   distinct animated *types* would exhaust the buffer long before CPU mattered.
@@ -173,6 +192,21 @@ Per bone, per pose slot (`ApplyPose` → `GetPoseTRS`):
   instance left on a vanilla skeleton renders mis-skinned).
 - **Save-load spawn race** (models borrowing a donor's animated sub-part, e.g. a rotor): fixed by re-running the
   game's own `PresentationUnit.UpdatePawns` shortly after load (`respawnAfterLoad`, per model).
+- **Per-session re-arm** (2026-08-16): `AnimationLoad` fires only ONCE per process (even across a main-menu
+  round trip), so a second game session doesn't re-arm through it. Registration is therefore re-armed on
+  `PawnManager.Load` (the universal per-session seam — save-load, reload, *and* New Game) and additionally on
+  `Sandbox.Load` (so the district axis resets synchronously) — see §2. Skipping this left our skeletons bound to
+  the first session's `AnimationManager`: an animated unit in both saves (the organ gun) **tore** on the second
+  save-load, and a New Game after a load repointed units onto stale registration. The re-arm reset also re-runs
+  the whole model-axis session cleanup (audio sources, deploy/state maps, textures), so other second-session
+  glitches clear with it. (Minor known cost: each re-arm re-registers our skeletons at fresh manager slots
+  without unregistering the old ones, so the skeleton list grows ~21/session — benign within buffer headroom,
+  same as the long-standing save-load behavior.)
+- **Never `Destroy` a `LoadAsset`'d skin.** The re-arm cleanup destroys textures the plugin *creates*
+  (`LoadSkinPng` / `BuildAdjustedAtlas`, tracked by `ModelEntry.texOwned`) but **never** the raw bundle atlas
+  from `LoadAtlas` (`AssetDatabase.LoadAsset<Texture2D>`) — that is a *shared* game asset, and destroying it
+  makes the next `LoadAsset` return `null`, so the model loses its skin and falls back to the donor look (the
+  organ gun rendered **red** for exactly this reason once the re-arm began running every load).
 - A corrupted skeleton state can disrupt **more than the pose**: while the soldier's rig was broken, the unit's
   projectile visual also vanished (attack sim + audio unaffected); it returned with the clean rig.
 

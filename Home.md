@@ -15,6 +15,7 @@ then come back here to go deep.
 ---
 
 ## Get started
+- [**Getting-Started.md**](Getting-Started) — **new here? start here.** The ordered path from nothing to a custom unit on the map (bake → build & deploy → launch & verify), with each step linked to its deep doc.
 - [**Building.md**](Building) — build the plugin and set up the Blender dependency.
 - [**Backup.md**](Backup) — snapshot and restore the un-versioned assets (source & baked models, tooling, runtime config).
 
@@ -32,6 +33,7 @@ The core authoring workflows — bake a model, animate it, texture it, add sound
 ### The injection axes
 Each axis adds custom content in a different place, from the same JSON registry.
 - [**District-Visuals.md**](District-Visuals) — a custom building on a single district tile, with its own texture, auto-leveled (the District Factory).
+- [**District-Dedicated-Visual.md**](District-Dedicated-Visual) — a district's own **strategic-map footprint**: the real 3D building at strategic zoom (B&W + flattened), migrating a district onto the scoped render path, multi-district coexistence, and composed/alpha-cutout foliage.
 - [**Pawn-Props.md**](Pawn-Props) — weapons and gear on a pawn's attachment slots (the Prop Lab).
 - [**Projectiles.md**](Projectiles) — a custom model as a unit's fired munition (the Projectile Lab).
 - [**Formations.md**](Formations) — how many models a unit fields and how they're arranged (data only, no bake).
@@ -43,7 +45,8 @@ Each axis adds custom content in a different place, from the same JSON registry.
 ## Understand the internals
 How the runtime actually works, for anyone extending the plugin.
 - [**Code-Map.md**](Code-Map) — where everything lives in the plugin source.
-- [**Animated-Runtime.md**](Animated-Runtime) — the decompiled animation runtime: clip registration, the per-frame pose hook, the GPU pose math, and the engine contracts (rotation-only, scale-1, name-ordered bones).
+- [**Shared-Schema.md**](Shared-Schema) — the `Haf.Schema` library: the ~64 fields `ModelDef` and `ModelEntry` share, defined once and inherited by both; what's shared vs divergent, and how to add a field.
+- [**Animated-Runtime.md**](Animated-Runtime) — the decompiled animation runtime: clip registration, the per-session re-arm (why `AnimationLoad` fires once per process and how HAF re-registers on `PawnManager.Load` / `Sandbox.Load` for save-loads and New Games), the per-frame pose hook, the GPU pose math, and the engine contracts (rotation-only, scale-1, name-ordered bones).
 - [**Unit-Combat-Behavior.md**](Unit-Combat-Behavior) — how the game drives combat animation and how HAF hooks it.
 - [**Firing-On-Attack.md**](Firing-On-Attack) — the one-shot fire trigger (Humankind's `SimulationEvent` bus).
 - [**Facing-Persistence.md**](Facing-Persistence) — how unit facing survives save/load.
@@ -53,6 +56,7 @@ How the runtime actually works, for anyone extending the plugin.
 
 ## Project & roadmap
 Development-facing docs — status, review, testing, and the wider ecosystem.
+- [**Decisions.md**](Decisions) — the **ADR log**: settled decisions and the *why* behind them (pack ordering, reflection strategy, the Factory/Lab ownership split, rotation-only animation, …). Check here before proposing a change to any of them.
 - [**Framework-Review.md**](Framework-Review) — verified code-review findings (prioritized) and the hardening order.
 - [**Review-Backlog.md**](Review-Backlog) — the open review backlog.
 - [**Testing.md**](Testing) — the testing strategy: what's unit-tested, what's covered by in-editor instruments, and why.

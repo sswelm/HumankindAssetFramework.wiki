@@ -12,6 +12,260 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
 
 ## Units & animation
 
+- **GLBCONV SPLIT-BRAIN — a verified fix silently regressed out of the deployed exe (2026-08-17).** A verified
+  critical review found glbconv had TWO sources of truth that had each grown a fix the other lacked: ENCReload's
+  `Program.cs.src` (Jul 12) alone held the **T5 mirrored-winding fix** (`GetDeterminant() < 0` → swap B/C so
+  scale-(-1,1,1) vehicle halves wind outward), while this repo's `baker/glbconv/Program.cs` alone held the
+  **multi-tile UV warning** (critical-review #6). The 2026-08-16 exe rebuild (ENCReload d6017cb) was made from the
+  baker copy — so the deployed converter shipped with **T5 regressed**: mirrored halves of symmetric vehicles would
+  render inside-out again. No gate caught it because nothing compared the two sources. Fix: T5 merged into
+  `baker/glbconv/Program.cs` verbatim; rebuilt against the same committed `SharpGLTF.Core.dll`; **A/B-verified** —
+  byte-identical OBJs on 4 FactorySource models (no mirrored nodes → no side effects) and a synthetic
+  two-node mirrored .gltf proving the deployed exe kept inward winding (`f 4 5 6`) where the merged build swaps
+  B/C on exactly the mirrored node (`f 4 6 5`); redeployed to `ENCReload/Tools/glbconv/`. **Structural fix:
+  `Program.cs.src` deleted — `baker/glbconv/` in this repo is now the ONLY source** (BUILD.md rewritten to say so,
+  with the A/B-verify-before-deploy procedure). Lesson for the record: every cross-repo file copy without a sync
+  guard eventually ships a regression; this was the one that did. **Same-day follow-up:** the stale `baker/`
+  Blender-script copies (`rig_anim.py` / `vehicle_rig.py` / `deploy_convert.py` + all of `baker/Tools/` — labelled
+  "live", never executed by the pipeline, weeks behind `ENCReload/Tools/`) were **deleted** — same disease, same
+  cure: one home per file. Verified end-to-end same day: Bake Smoke Test 5/5 (both static paths through the new
+  exe), F8 in-game smoke PASS (0 injection errors), tank + Cobra visuals clean.
+
+- **SAVE-RELOAD ISOLATION — the organ-gun load-order bug (2026-08-16).** Loading a heavy save then another in
+  one app run tore an animated custom unit (the organ gun) and, once the mesh bound, painted it the wrong donor
+  **red**; a fresh load was always clean. The F8 GPU-mesh-buffer readout (a `+1 mesh / +4.7k verts` diff on the
+  second load) ruled out buffer overflow and pointed at stale isolation, and a per-load registration dump found
+  the cause: **`AnimationManager.AnimationLoad` fires once per PROCESS, not per save-load** — the whole
+  model-axis re-arm hung off it, so a second session never re-registered our skeletons into the game's rebuilt
+  `AnimationManager`. Fix: re-arm on the seams that *do* fire per session — **`PawnManager.Load`** (the universal
+  one: save-load, reload, *and* a New Game) plus `Sandbox.Load` (so the district axis resets synchronously) —
+  all via a thread-safe flag consumed on the main-thread `Update` (the hooks may be off it). A `[SessionProbe]`
+  proved the whole thing: `AnimationLoad` fired only once even across a main-menu trip, and a New Game after a
+  load re-registered (fresh skel ids) only once `PawnManager.Load` was wired in. That exposed a second, older
+  trap: the re-arm cleanup `Destroy()`'d `e.tex` unconditionally,
+  but for a normally-textured model that is the **shared bundle atlas** from `AssetDatabase.LoadAsset` —
+  destroying it made the reload's `LoadAsset` return `null` (the red skin). Fix: `ModelEntry.texOwned` — only
+  destroy textures the plugin creates, never a `LoadAsset`'d asset. Both verified in-game on the load-order
+  repro. Bonus: the model-axis session cleanup (audio/deploy/state maps) now runs on *every* reload, not just
+  the first.
+
+- **128-vs-256 BONE WALL — doc reconciliation + a cold case closed (2026-08-16).** A documentation critical
+  review found the bone-limit stated as *both* "256" and "128" across three docs. The **128-bone-INDEX wall is
+  correct** (per-vertex bone indices break past 127; T-62-proven, deploy code uses a 124-bone wall) — the "256"
+  figure is stale. Reconciled `Animation-Pitfalls`, `Factory-Manual`, and `Animated-Models` to 128 (index 127),
+  the mech's count to **222**, and the fit mechanism to the deploy path's **pair-merge to ≤126**. This
+  retroactively **closed the 26-day "mech wings UNSOLVED" cold case**: rig_anim had slimmed the mech to 222
+  bones (under 256) and the wings *persisted*, which was read as "256 disproven, cause unknown" — but 222 is
+  still over the real **128** wall, so bones 128–222 (the arm chains = the "wings") were always going to
+  collapse. No engine-import decompile needed; the culprit was the GPU skin's per-vertex bone-index ceiling.
+
+- **SHARED SCHEMA — 64 duplicated fields de-duplicated into one library (2026-08-16, verified end-to-end).** The
+  `ModelDef` (editor, 128 fields) / `ModelEntry` (plugin, 148) god-object stored ~66 behavioral/sound/prop/tint/transform fields (incl. pawnDescription + the position Vector3)
+  IDENTICALLY, hand-synced across two repos + two parse paths (the drift the schema-parity guard exists for). Those 64
+  now live once in a shared netstandard2.0 `Haf.Schema.HafModelSchema` that both classes **inherit** — so the field
+  can't drift, and (because they inherit) the hundreds of `e.<field>` hot-path uses + object-initializers didn't change.
+  A POC first proved the mechanism (Newtonsoft + Unity `JsonUtility` both serialize inherited-from-DLL fields); then it
+  was executed and **verified end-to-end**: plugin builds + 59 tests + loads in-game with the new `Haf.Schema.dll`
+  dependency + injects all 22 units unchanged; the editor compiles and a Save round-trips all 66 fields (0 wiped).
+  `tools/deploy-plugin.sh` ships both DLLs (a redeploy can't drop the dependency). **Deliberately partial:** the GUID
+  fields are stored in different shapes (`int[]` vs `sa/sb/..`, a runtime choice) so they stay divergent under the
+  parity guard — the worth-it slice, not a forced full merge. See docs/Shared-Schema.md.
+
+- **HEADLESS BINDING DRIFT CHECK — reflection-drift net, step 3 (2026-08-16).** The in-game `haf_bindings_report.txt`
+  still needed a launch to read. `bindcheck` (a net8 tool, `Tools/bindcheck/`, using `MetadataLoadContext`) now validates
+  the whole `GameBinding` catalog against a Humankind build's assemblies **without launching the game** — it reads
+  `Patches/GameBinding.cs` directly (always in sync, no manifest to stale) and inspects the game DLLs reflection-only, so
+  Unity's native deps and static ctors are irrelevant. `Tools/check-bindings.sh [<Managed>]` builds it once and runs it;
+  a game patch's binding breakage is now named **headlessly** (CI-able on a version bump) instead of found by launching.
+  Separate trigger from the pre-push gate on purpose: that guards HAF *code* changes, this guards *game* changes.
+  **Verified both ways:** `49/49` clean on the pinned `1.30` build, and it correctly flags an injected fake binding
+  (exit 1). Closes the maintainability review's #3 (binding half).
+
+- **DECISIONS (ADR) LOG + backlog triage — shrinking the bus factor (2026-08-16).** The maintainability review's #4.
+  Added [`docs/Decisions.md`](Decisions) — short records of the *settled* decisions and the *why* behind them
+  (pack order follows HK's mod order & why the base-flag was rejected; make-drift-loud over removing reflection; the
+  Factory/Lab ownership split; the declined `ModelEntry` POCO split; pair-merge vs slimming for >127-bone rigs;
+  rotation-only animation; framework-neutral naming; first-loaded-wins conflicts; the focused-test stance) — so the
+  tribal knowledge that would otherwise be reverse-engineered from the code has one home, linked from the docs index +
+  `llms.txt`. Also triaged the backlog: recorded the reflection-fragility A5 progress against the GameBinding-gaps item
+  (narrowing it to the off-catalog district types + the struct-typed surface), and gave the `rotorSpin` item an honest
+  status (parity now allowlists it, but the Save-wipe of hand-authored runtime-only keys is the real open concern).
+
+- **ONE PRE-PUSH GATE — the fast guards are now un-forgettable (2026-08-16).** The maintainability review's #2: the good
+  guards (`dotnet build`, `dotnet test` ×59, the Roslyn editor compile-check, the 4-path registry schema-parity) existed
+  but ran manually, one at a time, across two repos, with no enforcement. Now one **`Tools/check.sh`** per repo runs its
+  fast guards and prints an aggregate PASS/FAIL, wired as a version-controlled **pre-push hook** (`git config
+  core.hooksPath Tools/git-hooks`) so a broken build / failing test / drifted schema can't be pushed. Standing it up
+  **immediately caught three latent schema drifts** (exactly the "forgotten check" problem): a wrapper field the plugin
+  read but the baker never wrote (`module`/`moduleGuid` — added to `RegistryFile`), two runtime-only keys the guard should
+  allowlist (`rotorSpinBones`/`rotorSpinSpeed`), and a `float?` read-cast the parity script mis-classified as a type
+  mismatch (its nullable handler covered `bool?`/`int?` but not `float?`) — all fixed to green. Heavy guards
+  (deploy golden-master, in-editor Feature Test, the in-game binding report) stay out of the sub-minute gate.
+
+- **MACHINE-READABLE BINDING REPORT — reflection-drift net, step 1 (2026-08-16, verified in-game).** The maintainability
+  review flagged game-update fragility as the top structural risk: ~1,475 reflection bindings that fail at *runtime*, found
+  by squinting at the log. `GameBinding` already cataloged ~47 game types + their members and validated them at startup
+  (A1), but only logged + fed F8. Now `ValidateAndLog` also writes **`BepInEx/config/haf_bindings_report.txt`** every
+  launch — game version, verified version, `resolved N/N`, then one `[ok]` / `[MISSING TYPE]` / `[MISSING MEMBER]` line per
+  binding — a diffable file (next to `haf_load_report.txt`) that a game patch, or a headless CI launch on a new build,
+  turns into one report naming exactly what broke. Also migrated the **first raw-reflection site** onto the catalog as the
+  pattern for the rest: `GetRuntimeModules()` (pack order) now resolves via `GameBinding.FrameworkServices` /
+  `RuntimeService` instead of a raw `Type.GetType`, and both are in the Catalog (47 → 49). **Verified in-game:**
+  `resolved=49/49  missing_types=0  missing_members=0`, both new bindings `[ok]` (no late-loader false positive).
+  **Coverage batch 1 (same day):** an evidenced audit of the load-bearing injection path added ~60 reflected members to
+  the Catalog (49 → ~124) — `AnimationManager` gained `AnimationLoad`/`RegisterMeshCollection`/`GetPoseTRS` + the
+  `gpu*Buffer` fields (re-arm + pose), `PawnManager` its descriptor buffers + `pawnEntries`, the empty `ContentLayer` its
+  mesh-buffer + compute-buffer members, and the district Element/Selector/District their level-build members. The report
+  validated the lot on 1.30 in one launch (`missing_members=0`) — the self-correcting property: a mis-attribution would
+  have surfaced as `[MISSING MEMBER]` on the known-good build.
+
+- **PACK ORDER FOLLOWS HUMANKIND'S MOD ORDER (2026-08-16, verified in-game).** A HAF pack is the content-extension
+  of a Humankind runtime module, so packs should load in the SAME order the game loaded their modules — the player's
+  own mod order — not an invented alphabetical/base rule. This also retired a dead guarantee: the loader still claimed
+  "the base registry loads first, so ENC is protected," but ENC left the `haf_models.json` base slot for
+  `haf_packs/ENCReload/pack.json` long ago, so that protection had silently lapsed (zero impact today at one pack, but
+  wrong the moment a second pack sorted before `ENCReload`). Fix: read the game's ordered active-module list via
+  `Amplitude.Framework.Services.GetService(Amplitude.Mercury.Runtime.IRuntimeService).GetRuntimeModules()` (a `string[]`
+  of `Name\GUID\…` in load order; fully reflected + guarded), match each pack to its module (by `moduleGuid`, else
+  `module`, else the pack's **folder/file name == the module Name** by convention — computed independently of `modId`,
+  since ENC's `modId` is `enc` but its folder/module is `ENCReload`), and sort packs by the module's load-order index.
+  `dependsOn`/`loadAfter` still layer on top; an unmatched pack or an unreachable API falls back to alphabetical. No
+  pack.json or editor change — ENC maps automatically via its folder. **Verified in-game:** `haf_load_report.txt` reads
+  `HK module order: enc #1→ENCReload` (matched its module at load-order index 1, right after vanilla). Critical-review #7.
+
+- **MODEL FACTORY UI clarity + compaction pass (2026-08-16, editor).** Renamed two implementation-leaky labels
+  to what the modder actually gets — **"Convert grid" → "Weld & simplify (0 = keep exact)"** (it's glbconv's
+  vertex-weld resolution, not a grid; tooltip now points a textured model at "Reduce to ~tris") and
+  **"Height-based UVs" → "Height-gradient UVs (untextured)"**; shortened **"Re-spawn after load (borrowed rotor
+  fix)" → "Respawn after load"** (the rotor-fix detail stays in the tooltip). Display labels only — the fields and
+  registry keys are unchanged, so every existing `pack.json` keeps working. Also compacted the layout: the two
+  geometry-reduction knobs share one row; the three shading toggles and the four runtime donor toggles each
+  collapse to a single right-aligned row; and both transform vectors render label + X/Y/Z on one line (a custom
+  `EditorWindow` defaults `EditorGUIUtility.wideMode` to false, which had wrapped them). Docs synced.
+
+- **glbconv warns on multi-tile / UDIM UVs (2026-08-16, tool).** The OBJ tile-shift normalizes UVs by a single
+  integer offset (`floor(min U/V)`), which only rescues a ONE-tile island (the Zeppelin envelope in V 1..2). A
+  model that tiles across >1 UV tile (a `.1001-.1005` UDIM camo set) left the other tiles outside [0,1]; the
+  single-tile atlas can't wrap them, so part of the skin sampled outside the rect and **silently vanished**. Full
+  UDIM consumption stays a deliberately-deferred feature (manual Blender texture-transfer workaround), so this
+  doesn't add it — it makes the failure LOUD: a stderr `WARNING` (glbconv stderr surfaces as a Unity warning) with
+  the U/V spans + the fix, emitted only when the shifted UVs still reach past one tile. Verified: no false-positive
+  on a real single-tile multi-material model; fires on a synthesized 2-tile GLB (`U 0..2`). Critical-review #6
+  (source `baker/glbconv/Program.cs`; rebuilt exe deployed to ENCReload `d6017cb`).
+
+- **STATIC bake re-extracts on a changed input (2026-08-16, editor).** The static path's extraction gate skipped
+  the whole prep+convert block whenever the OBJ merely existed and 'Reuse extracted' was on (`!reuseExtracted ||
+  !haveObj`), so changing the source file, the converter, or a convert arg (grid / strip / reduce / double-sided —
+  all of which shape the OBJ) was silently ignored and a stale OBJ re-baked (the "rotation doesn't respond" trap).
+  The ANIMATED path already guarded this; the static path didn't. Fix (ENCReload `e85e6c5`): mirror the animated
+  path's three busters — `glbconv`/`prep_model.py` mtime, source-file mtime, and a settings fingerprint in a
+  `<name>.extract.args.txt` sidecar. No-op when nothing changed. Critical-review #5; editor-verified in-Factory on
+  StealthCruiser (tool-newer + args-changed busters both fired on a grid change).
+
+- **MODEL FACTORY rename is a real rename now (2026-08-16, editor).** Editing the Resource-name field of a
+  loaded entry and then Save / Save-settings / Bake keyed the ownership rebase + GUID-carry on the *new* name,
+  which matched nothing — the rebase early-returned, the carry was skipped, and `Upsert` **added a second entry**
+  while the old one and its baked assets orphaned. A rename silently made a duplicate. Fix (ENCReload `170e329`):
+  resolve the source by the name the form was LOADED under (`existing[selected]` — the same reliable signal the
+  Remove button keys on; null/`<New>` for a fresh or cloned form, so a Clone is never a rename). The rebase +
+  carry key on that, so the renamed entry inherits the source's Lab-owned fields + baked GUIDs (Unity GUIDs are
+  filename-independent → a no-bake rename resolves in-game with no re-bake); the old entry is dropped after a
+  successful Upsert, and a rename onto a name a DIFFERENT model owns is refused rather than clobbering it. Also
+  collapses the case-only-rename twin-entry case into one entry. Editor-verified with a `SiegeHowitzersCar` ↔
+  `SiegeHowitzersCar2` round-trip: one entry each way, `git diff` of the registry was a single renamed line.
+
+- **DISTRICT selectorGuid guard (2026-08-16, editor).** A re-bake minted a fresh `fxMesh` (delete+create) but
+  only *set* `selectorGuid` on selector-bake success and never cleared a stale one, so a selector failure left
+  the district Upserting as "Baked ✓" while routing through the scoped path with an old selector against the
+  new mesh — a broken district reporting success. Fix (ENCReload `9584b23`): clear `selectorGuid` before the
+  (re-)bake so a failure genuinely falls to the legacy path, as the code already promised.
+
+- **DISTRICT CLONE LEAK — critical-review follow-up (2026-08-16).** A full-framework critical review (plugin +
+  editor) surfaced that the district axis had the *same* leak class just fixed on the model axis:
+  `ResetDistrictSessionState` only **nulled** its runtime `Object.Instantiate` clones (private leaves, cloned
+  selectors/output-layers, deep-clone material nodes, the B&W gray albedo), which Unity's unused-asset sweep
+  never collects — so every in-session reload leaked a native FxOutputLayer + N cloned FxEvolverMaterials + a
+  gray texture per scoped district. Fixed with explicit ownership tracking (never touching `LoadAsset`'d bundle
+  assets) and a main-thread destroy queue (the reset runs off-thread via `Sandbox.Load`). In-game verified across
+  reloads (`[District] freed N runtime clone(s)`, no district errors).
+
+- **`hideSubPawns` COEXISTENCE — critical-review follow-up (2026-08-16).** The gunship duplicate-pawn hide (keeps
+  one pawn, buries the stacked squadron copies) counted per model *type*, not per unit — so a second coexisting
+  unit of the same model (yours + an enemy's, or two of yours) rendered **nothing**. Fixed by keying "already
+  kept this frame" on unit *position* (a unit's stack shares a spot; a different unit is tiles away). Verified
+  in-game with several gunship helicopters on screen at once, each a single clean model.
+
+- **UNIT→ENTRY MATCH UNIFIED — critical-review follow-up (2026-08-16).** Repoint resolved a unit to its entry by
+  longest-match on the full `pawnDescription`, but the movement/deploy/state polls used *first-in-registry*
+  substring on `coreDesc` (the `_NN`-stripped stem) — so two entries sharing a stem (`Foo_01`/`Foo_02` = distinct
+  models) repointed to distinct models but animated/deployed/sounded from whichever sorted first. Fixed by routing
+  every per-unit path through one matcher (`FindEntryForUnitDefinition`) that tries the full `pawnDescription`
+  first (distinguishes `_01`/`_02`) and falls back to `coreDesc` (never regresses a working bind). Latent for the
+  reference pack (no stem collisions) but a real correctness gap for third-party packs.
+
+- **FACING SURVIVES RESPAWN (2026-08-16).** `respawnAfterLoad` units (the helicopters) lost their saved heading on
+  load: the ~3-frame post-load `UpdatePawns` rebuild recomputes `FormationAngle` to neutral *after* the single-shot
+  facing-restore already fired and closed (non-respawn units like the organ gun kept theirs). Fixed by coordinating
+  the two systems — `MaybeRespawnPostLoad` re-arms `FacingPersist` right after each respawn, which re-applies the
+  saved angle once the rebuilt unit is loaded + stationary (same frame, no neutral flash; still skips units the
+  player is moving, so no crab-walk). Verified: a helicopter saved facing east holds its heading across a reload
+  (`[Facing] re-applied army … after respawn`).
+
+- **FORMATION PURE-REPOINT REFORM — critical-review follow-up (2026-08-16).** The catch-up that re-instantiates
+  units which spawned *before* a formation override landed only fired for entries carrying dummy data — a
+  **pure-repoint link** (points a unit at a formation already in the DB, no authored dummies) was excluded by the
+  `dummies.Count > 0` gate, and its "already full?" test compared against `e.dummies.Count` (= 0), so its
+  pre-override units kept the old pawn count until a reload. Fixed with a new `Entry.targetCount` (the target
+  formation's real `Dummies.Length`), computed in `ApplyOne`, and by including unit links in the reform selector.
+  Zero change for ENC (all its entries carry dummy data → same inject/overwrite path); protects third-party packs
+  that repoint a unit to a vanilla formation.
+
+- **GAMEBINDING COVERAGE — the army-walk root (2026-08-16).** Critical-review finding #5: the `Presentation`
+  Dep was catalogued with *zero members*, so `PresentationEntityFactoryController` — the static army-walk root
+  that respawn, facing-persistence, class-scan and the descriptor census all read — wasn't validated. A game
+  rename there would silently no-op all four with nothing in the health report. Added it (plus the factory's
+  `PresentationArmyEntities` next hop): catalog 46 → 47 types, report clean (`OK — 47 game type(s)`). The
+  fragility-plan "make drift loud" template applied to exactly the code the recent respawn/facing fixes touch.
+
+- **AUDIO DEATH/BATTLE GATE (2026-08-16).** Critical-review finding #6: the `_audioOn` poll gate omitted
+  `soundDeathFile`/`soundBattleFile` while the loader right below it (and `OnPawnDeath`/`ProcessBattleCries`)
+  consume them — so an entry with *only* a death rattle or *only* a battle cry never entered the poll, its clip
+  never loaded (silent death cue), and `ProcessBattleCries` re-enqueued the cry every frame forever. One-line fix:
+  add both fields to the gate, mirroring the loader's own check. Zero change for ENC (no death/battle entries);
+  protective for its built-but-unshipped creature voices and third-party packs.
+
+- **STATE-MACHINE GATE (2026-08-16).** Critical-review #8: `StatePose`/`ProcessAnimStates` ran only when
+  `moveAnimId >= 0`, but attacks armed on `attackAnimId >= 0` — so a move-less state-driven model (idle+attack,
+  no move clip) armed fires that never animated. Fixed with a shared `ModelEntry.AnyStateRole` predicate driving
+  all three gates, plus a guard on the `moving` pose branch so a move-less model that moves falls back to idle.
+  Zero change for ENC (all its state-driven models have a move clip); protective for a stationary-turret-style unit.
+
+- **RUNTIME-CLONE LEAKS — critical-review #7 (2026-08-16).** Three more leaks in the district-clone family:
+  (1) `InjectHandProp` overwrote `e.handPropLayer` with a fresh `Instantiate` clone on every re-inject (LOD /
+  save-load / respawn drops the prop fragment), orphaning the previous native FxOutputLayer — now the old clone is
+  Destroyed first (affects ENC's hand-prop units, no visible change). (2) `BuildAdjustedAtlas` and (3) `MakeGrayCopy`
+  (the B&W footprint) returned `null` on a `ReadPixels`/`Apply` throw without releasing the pooled RenderTexture,
+  restoring `RenderTexture.active`, or freeing the half-built texture — and `TickOne` retries every frame. Both now
+  use try/finally so the RT + active are always cleaned up and the partial texture is freed on failure. Normal
+  rendering unchanged; verified no-regression in-game.
+
+- **BAKE-SCRIPT SILENT-MIS-BAKE GUARDS — critical-review Tier 3 (2026-08-16, in the ENCReload `Tools/`).** Three
+  bake foot-guns that shipped a broken rig with **exit 0** are now loud aborts: (4A) `rig_anim.py` printed the
+  rest-fold frame-0 residual (`should be ~0`) but never asserted it — a fold that completes yet leaves a bone
+  displaced (the "head off shoulders" class) shipped silently; now aborts on NaN or a residual > 25% of the rig's
+  bone scale. (2A) a failed `transform_apply(rotation+scale)` on the conversion path was swallowed with a warning,
+  shipping a skeleton ~100× off the mesh; now hard-fails. (4B) `deploy_convert.py` with zero animated parts built a
+  StaticRoot-only rig and shipped a static single-bone model; now aborts. Verified: the OrganGun re-baked clean
+  (residual `0.000000` asserted OK, rotation+scale applied, `ANIMATED DONE`, no false abort).
+
+- **MODEL FACTORY — Remove flow fixed (2026-08-16, ENCReload editor).** Critical-review #1 + a follow-on: (a) the
+  Remove button reset `selected` but not `sel`, so the popup-apply reloaded the stale index on the shrunken list —
+  jumping to a different entry, or `IndexOutOfRangeException` when the removed entry was the alphabetically last
+  (Clone already reset both). (b) The "delete baked assets?" prompt was a second sequential modal that could be
+  missed, and once the entry was gone it could never be re-triggered (orphan assets, no cleanup). Both replaced by
+  one `DisplayDialogComplex` on Remove — **Remove + delete files / Cancel / Remove, keep files** — so the delete
+  question is always asked once, reliably; deletion still uses the exact `OutputSuffixes` whitelist (never a glob).
+
 - **BATTLE GUNNERY — the Jagdpanzer arc (2026-08-06).** A casemate tank destroyer exposed, one shot at a
   time, that vanilla **never rotates a vehicle's hull in battle** (vehicles aim only via a turret bone slot —
   invalid on custom rigs), and grew the full gunnery chain in a day: **battle hull-aim** (the map bombard's
@@ -209,6 +463,41 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
 
 ## Districts
 
+- **STRATEGIC MESH FOOTPRINT + scoped-path migration (2026-08-15).** A district's zoomed-out strategic footprint is now
+  its **own 3D building**, not a flat decal. The strategic fade turned out to be a **per-element GPU render-feature gate**
+  (`FxEvolverMaterialLevelBuildElement.RenderFeatureSelector.SelectionFlags0`), not a camera swap — zeroing it (AlwaysEnabled)
+  keeps the mesh drawing in every zoom band. On top of it: **black-and-white when zoomed out** (bind a greyscale albedo
+  keyed to `RenderFeatureProvider.ComputeRenderState` of the *Topographic* band) and **flatten to a sheet** (a `size.y`
+  multiplier — vertical placement is terrain-owned, so a "lift" was a proven dead end). All five settings are authored
+  **per-district in the District Factory** (`footprintMesh`/BW/Flat/FlatHeight/HideDecal), falling back to the plugin
+  config. Any district **migrates onto the scoped render path with one Bake** (`BakeScopedSelector` clones a
+  single-building footprint template, swaps in the district's FxMesh, keeps the decals → a data-authored
+  `CityMapSelector`), retiring the legacy isolate/repoint route. **Two custom districts now coexist independently**
+  (breeder reactor + a Greek-temple Oracle in one game, each with its own texture + footprint) — which needed a
+  per-district `ScopedState` refactor *and* moving the driving calls inside the per-district loop (they had run for the
+  *last* district only). Composed **grove foliage** rendered partially (255 sub-particle cap → raise
+  `DistrictMeshDensityBoost` to 32) and solid (opaque borrowed material → flip it to alpha-cutout, `_Mode=1` +
+  `_ALPHATEST_ON`). Also fixed early in the session: the reactor's long-hunted "center rock" + ground twitch were
+  **grafted footprint decals**, not terrain (filtered in `GraftFootprint`). Full write-up:
+  [District-Dedicated-Visual.md](District-Dedicated-Visual).
+
+- **FOUNDATION PLINTH — planting on a cliff (2026-08-09).** A district on a coastal cliff/uneven tile
+  overhung into empty air (the breeder reactor floated off the ledge). A bake-time **Foundation depth** knob
+  now extrudes the building's footprint **straight down into the earth** (true world −Y, taken in drawn space
+  post-rotation so it's independent of the model's import angles, then inverse-rotated back) as a solid
+  concrete plinth — four walls + a floor, wound outward, cap omitted under the building. Districts render one
+  atlas, so the plinth needs concrete *in* it: `AppendConcreteStrip` grows the atlas set by a fresh strip
+  (noised grey albedo / neutral normal / rough concrete), slides existing content down and remaps the mesh UVs
+  — **no existing texel is overwritten**. Purely bake-time: the runtime still gets one FxMesh + atlas. Two
+  preview fixes rode along: re-point the preview material after the strip rewrites the atlas asset, and frame
+  the camera on the **above-ground** building so plinth depth doesn't shift the view center. The health panel
+  also stopped false-warning "typo" on **base-game (`Extension_*`) targets** — their definitions live in the
+  game, not the project, so it stays silent (only a non-namespaced miss is a real typo). Verified in-game on
+  the reactor's cliff tile. **Known limit**: a Z-fight shimmer where the plinth meets the building's own walls
+  at map distance — measured to be **depth-buffer precision** (far from world origin under a huge far plane),
+  not geometry; a small gap is invisible to the buffer and a large one shows a visible slot, so it's deferred
+  with the shape intact (the fix path is to inset the plinth behind the building wall so a depth-beating gap
+  hides).
 - **HEXAGON SCULPTING — the raised platform (2026-08-09).** A district carves a raised terrain plinth
   (`UpdateHexagonSculpting` → `HexagonSculptingDefinition` → `ApplyHexagonSculptingDefinition`); a custom
   wonder's cell is empty, so the Oracle sat flat. The **fourth empty-cell fix**: a postfix forces a chosen

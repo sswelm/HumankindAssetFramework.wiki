@@ -41,7 +41,7 @@ bake and nothing to undo but a deleted line. Each is proven in-game with a shipp
 | Axis | What it does | Assets? | Deep dive |
 |---|---|---|---|
 | **Units** | Replace a unit's whole 3D model — static or **animated**, with per-model runtime behaviors | bake | [Factory-Manual](Factory-Manual) · [Animated-Models](Animated-Models) |
-| **Districts** | A district's on-map building — own model **and texture**, on **every tile it's built** (other districts untouched), auto-leveled | bake | [District-Visuals](District-Visuals) |
+| **Districts** | A district's on-map building — own model, **texture**, and its own **strategic-map footprint** (the real 3D building, B&W + flattened when zoomed out), on **every tile it's built** (others untouched), auto-leveled | bake | [District-Visuals](District-Visuals) · [District-Dedicated-Visual](District-Dedicated-Visual) |
 | **Wonders** | A player-authored **Artificial Wonder** with a custom model, rendered through the game's **native wonder pipeline** (no donor district) | bake | [Wonder-Spike](Wonder-Spike) |
 | **Pawn props** | Weapons & gear on a pawn's **attachment slots** — no whole-model replacement | bake | [Pawn-Props](Pawn-Props) |
 | **Projectiles** | The **munition mesh** a unit fires | bake | [Projectiles](Projectiles) |
@@ -62,6 +62,19 @@ custom-WAV movement sound, and a runtime-hot-loaded skin or tint, all from the s
 - **Heavy, single-sided, and multi-material meshes handled** — a built-in vertex reducer, a winding fix + double-sided
   fallback for CAD "sketch" meshes, height-based UVs, and an N-material atlas packer.
 - **Strip parts at bake time** — delete named objects (and children) from your source mesh before baking.
+
+**Custom districts**
+- **A district's building is your own model + texture**, on every tile it's built (the rest of the map's districts
+  untouched) — auto-leveled onto the tile, with per-entry ground paint and a raised platform.
+- **Its own strategic-map footprint** — zoomed out, the district shows **its actual 3D building** as the footprint
+  instead of a generic decal, optionally rendered **black-and-white** and **flattened to a sheet** to sit in the
+  schematic map (the fade between close-up and strategic is a per-element GPU render-feature gate, not a camera swap).
+  Authored per-district in the **District Factory** (one *Mesh footprint* toggle).
+- **Composed "pizza" districts** — merge several source models (a temple + a grove of trees) into one district mesh and
+  a single atlas, with **alpha-cutout foliage** that renders correctly at both zooms.
+- **Any district migrates onto the modern (scoped) render path with one Bake** — the District Factory bakes a
+  data-authored selector for it — and **multiple custom districts render fully independently** side by side.
+  See [District-Dedicated-Visual](District-Dedicated-Visual).
 
 **Animation**
 - **A model plays its own baked animation** — tick *Animated*, press *Bake*. A drone spins its own propellers; the M114
@@ -115,13 +128,30 @@ custom-WAV movement sound, and a runtime-hot-loaded skin or tint, all from the s
 
 **Multi-mod & tooling**
 - **Pack merging** — the runtime merges any number of third-party packs from `haf_packs/`: duplicate-`modId` rejection,
-  `dependsOn` validation, topological load order, declared overrides, and a `haf_load_report.txt` of every decision.
+  `dependsOn` validation, load order that follows **Humankind's own mod order**, declared overrides, and a `haf_load_report.txt` of every decision.
 - **Guided authoring** — Pick-driven clip/bone/hide fields, an embedded interactive 3D preview, auto-detected game and
-  Blender paths, and an in-game **F8** scan/feedback window.
+  Blender paths, and an in-game **F8** status window (compatibility health, a Smoke Test, the live GPU-budget readout,
+  and the audio/texture authoring aids). Every launch also writes a machine-readable `haf_bindings_report.txt` — a
+  diffable list of the ~124 reflection bindings that names any game-update drift in one line, headless-checkable.
 - **Backup & Restore** — a guarded, additive snapshot of everything ENCReload's git doesn't track.
 - **Headless CLI** — re-bake a model and run the full Humankind mod **build + deploy** from the command line (Unity batch
   mode), reusing the exact code the editor buttons call — so scripts, CI, or an AI agent can drive HAF without the GUI.
   See [Headless-CLI.md](Headless-CLI).
+
+**Reliability**
+- **Custom content survives every session change** — units and districts re-arm correctly across a **save-load**, an
+  **in-session reload**, and starting a **New Game** in the same app run, not just a fresh launch. (The game's animation
+  registration loads once per *process*, so HAF re-registers on the universal per-session seam; skipping this used to
+  leave a reloaded custom unit skinning against stale GPU slots — torn geometry or the wrong skin.) See
+  [Animated-Runtime.md](Animated-Runtime).
+- **Skins are never destroyed out from under a reload** — the re-arm only frees textures HAF creates, never the shared
+  baked atlas asset.
+- **No leaked GPU objects** — every runtime clone HAF makes (model isolated layers/skins, hand-prop layers, the
+  district private leaves / cloned layers / B&W footprint texture) is freed — on session reset, before a re-inject
+  overwrites it, and even if a texture bake throws mid-frame — so a long session with many reloads never accumulates
+  orphaned native layers or textures.
+- **Unit facing survives save/load** — a HAF side-file restores each unit's heading on load (the game save has none),
+  including `respawnAfterLoad` units (helicopters) whose post-load pawn rebuild would otherwise reset it to neutral.
 
 > **Polishing:** moving **caterpillar tracks** (treadize) run in-game, with a remaining idle micro-twitch to smooth out;
 > the **death / battle-start war-cry** creature voices are built and awaiting in-game verification. See [CHANGELOG.md](Changelog).
@@ -134,7 +164,7 @@ The complete capability list and known limitations are in [**Capabilities.md**](
 transform / size / shading, **Bake**. Static models bake an Amplitude `Skeleton` on the proven single-bone vehicle rig +
 a packed atlas; ticking **Animated** takes a parallel path (`UniversalBaker.BuildAnimated`) that keeps the model's **own
 armature + clip** (Blender slims it, then bakes `Skeleton` + `ClipCollection` + atlas, with the clip isolated in a
-per-model `anim/` subfolder). `ModelRegistry` writes `haf_models.json` into the auto-detected `BepInEx/config`.
+per-model `anim/` subfolder). `ModelRegistry` writes the pack's `pack.json` into the auto-detected `BepInEx/config/haf_packs/ENCReload/`.
 
 **Runtime — `UniversalInject`** (`Patches/`): one patch, any number of models. Reads the registry, registers each baked
 skeleton, and on `AddOn.Load` repoints the matching pawn by **self-discovery** (reads the host's body-mesh name, renames
@@ -157,7 +187,7 @@ hang — the danger was malformed skeletons, not custom ones per se.*
 | Editor tooling ([ENCReload](https://github.com/sswelm/ENCReload)) | **Unity 2021.3.1f1** (Humankind's own engine version) + the **official Amplitude modding SDK**, which bakes the native `Skeleton` / `ClipCollection` / mesh / atlas assets; editor scripts mirrored here in `baker/` |
 | `glbconv` converter | Standalone C# console app on **.NET 8** (self-contained single-file exe — adopters need no .NET install), built on **SharpGLTF** |
 | Model-prep scripts | **Python** run headless inside **Blender** (`blender -b --python …`, `bpy` API) — rigging, decimation, clip extraction |
-| Editor ↔ runtime contract | A plain **JSON** registry (`haf_models.json`) — the only thing the two halves share |
+| Editor ↔ runtime contract | A plain **JSON** registry (the pack's `pack.json`), its ~66 shared fields defined once in a **`Haf.Schema`** netstandard2.0 DLL both halves inherit — so the schema can't drift |
 
 ## Zero-config adoption
 Built to work on a stranger's machine, not just the author's:
@@ -185,12 +215,14 @@ and must be copied from your own install), and any 3D model you bake (each stays
 [ENCReload](https://github.com/sswelm/ENCReload) repo and is all-rights-reserved there.
 
 ## Config
-The plugin reads `<Humankind>\BepInEx\config\haf_models.json` — ENC's base **pack** (one entry per model: pawn description,
+The plugin reads `<Humankind>\BepInEx\config\haf_packs\ENCReload\pack.json` — ENC's **pack** (one entry per model: pawn description,
 skeleton + atlas GUIDs, transform, shading flags; animated entries add `clip` + `animated`/`animClip`/`animateBones`),
 wrapped with pack metadata (`schemaVersion`/`modId`). It then merges any additional packs in `BepInEx/config/haf_packs/*.json`
 and writes a `haf_load_report.txt` of what loaded. The Factory writes ENC's registry and auto-detects the path; the
 field-by-field breakdown is in the [Factory Manual](Factory-Manual) and the pack format in [Multi-Mod.md](Multi-Mod).
-The plugin's own cfg (`…\community.humankind.haf.cfg`) — press **F8** in-game for a scan/feedback window.
+The plugin's own cfg (`…\community.humankind.haf.cfg`) — press **F8** in-game for the status/authoring window
+(binding-health banner, Smoke Test, live GPU-budget readout, retexture/sound aids; see
+[Editor-Tools.md](Editor-Tools#in-game-f8-window-runtime--part-of-the-plugin-not-tools--haf)).
 
 ## Documentation
 
@@ -204,6 +236,7 @@ site, generated from [`/docs`]().
 The full documentation set, grouped by task (get started · author · ship a pack · internals · project), is indexed in
 [**docs/README.md**](Home). The fastest starting points:
 
+- **New here?** [Getting-Started.md](Getting-Started) — the ordered path from nothing to a custom unit on the map (bake → build & deploy → launch & verify).
 - **Find the right tool:** [Editor-Tools.md](Editor-Tools) — every authoring window under `Tools ▸ HAF`, what it does, and what it writes.
 - **Add a model:** [Factory-Manual.md](Factory-Manual) — every field, the static + animated workflows, troubleshooting.
 - **Animate a model:** [Animated-Models.md](Animated-Models) — can HAF import *your* model? The plain-language answer.
