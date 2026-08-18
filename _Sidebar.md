@@ -6,6 +6,7 @@
 **Author content**
 - [Editor-Tools](Editor-Tools)
 - [Factory-Manual](Factory-Manual)
+- [Ship-Status](Ship-Status)
 - [Animated-Models](Animated-Models)
 - [Donor-Clip-Flight](Donor-Clip-Flight)
 - [Turn-Ease](Turn-Ease)
