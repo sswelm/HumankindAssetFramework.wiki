@@ -2,6 +2,9 @@
 
 # District Strategic Footprint — Investigation (spike)
 
+> **📁 ARCHIVED NOTE — frozen 2026-08-16, not maintained.** The footprint spike, kept for the mechanism it maps.
+> **Current reference: [District-Dedicated-Visual.md](District-Dedicated-Visual).** Nothing below is current instructions.
+
 ## TL;DR — what we learned (read this first)
 
 **Goal:** a custom district (the breeder reactor) should show a persistent top-down **footprint** at strategic zoom, the way

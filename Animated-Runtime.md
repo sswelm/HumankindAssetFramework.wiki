@@ -2,6 +2,12 @@
 
 # Animated Runtime — how an injected model is driven, frame by frame
 
+> **Which animation page do I want?**
+> - **Can HAF import *my* model, and how do I bake it?** → [**Animated-Models.md**](Animated-Models) *(start here)*
+> - **It baked, but it looks wrong / broke** → [**Animation-Pitfalls.md**](Animation-Pitfalls) — the failure catalogue
+> - **How the engine drives the pose frame by frame** (extending the plugin) → [**Animated-Runtime.md**](Animated-Runtime)
+> - **Fly the donor's own clip on your rig** → [Donor-Clip-Flight.md](Donor-Clip-Flight) · **turn, aim, fire** → [Turn-Ease.md](Turn-Ease)
+
 The runtime companion to [Factory-Manual §16](Factory-Manual) (which covers converting a model into Amplitude's
 dialect). This documents **what happens after the bake**: how the game's animation system consumes our Skeleton +
 ClipCollection and how the plugin steers it. Everything here is grounded in decompiled, behavior-verified engine code

@@ -2,6 +2,10 @@
 
 # Design note — pack pre-flight validator (third-party author DX)
 
+> **📁 ARCHIVED NOTE — frozen 2026-08-18, not maintained.** The design note; the validator was built and drilled.
+> **Current reference:** the Validate button in [Editor-Tools.md](Editor-Tools) and `haf validate` in
+> [Headless-CLI.md](Headless-CLI). Kept for the rule catalogue and the fault-injection drill record.
+
 **Status: BUILT + DRILLED 2026-08-18 (Phases 1 + 2), per this design and the drill ADR.** The fault-injection
 drill (a `"Turrret"` bone typo, a misspelled WAV, a volume of 5, planted in the live pack) caught a real defect
 before passing: the editor's Validate button could **fail silently** (no try/catch — "validate detects nothing"

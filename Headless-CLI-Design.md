@@ -2,6 +2,9 @@
 
 # Design note — headless CLI (make HAF *operable* by AI/automation)
 
+> **📁 ARCHIVED NOTE — frozen 2026-08-08, not maintained.** The original design note; it was built, and parts of the
+> speculation below were superseded by the build. **Current reference: [Headless-CLI.md](Headless-CLI).**
+
 > **BUILT — see [Headless-CLI.md](Headless-CLI) for the real, current reference.** `rebuild-model` + `clean` verified;
 > `build-mod` wired to the game's own `ModuleEditor.BuildModification` (full build+deploy, headless). This file is the
 > original design/reasoning; the "build-mod needs discovery / build stays in the editor" speculation below was superseded
