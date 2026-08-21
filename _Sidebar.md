@@ -34,6 +34,7 @@
 - [Multi-Mod](Multi-Mod)
 
 **Internals**
+- [Performance](Performance)
 - [Architecture](Architecture)
 - [Code-Map](Code-Map)
 - [Shared-Schema](Shared-Schema)
