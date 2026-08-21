@@ -104,16 +104,10 @@ Each axis adds custom content in a different place, from the same JSON registry.
 
 ---
 
-## 📁 Archived notes — `docs/notes/`
+## 📁 Archived notes
 
-**Frozen. Not maintained. Not instructions.** Kept because the reasoning is worth more than the conclusion — each says
-what replaced it.
-
-| Note | Frozen | Read it for | Current page |
-|---|---|---|---|
-| [Audit-2026-07-31](Audit-2026-07-31) | 2026-08-01 | the "silently disarmed" bug-class taxonomy | [Review-Backlog](Review-Backlog) |
-| [District-Dedicated-Visual-Feasibility](District-Dedicated-Visual-Feasibility) | 2026-08-13 | how the scoped-visual hybrid was found | [District-Dedicated-Visual](District-Dedicated-Visual) |
-| [District-Footprint-Investigation](District-Footprint-Investigation) | 2026-08-16 | the strategic-footprint mechanism, mapped | [District-Dedicated-Visual](District-Dedicated-Visual) |
+Older design notes and investigations live in [`docs/notes/`]() — frozen, not maintained, not instructions; each opens by
+naming the page that replaced it. They are kept for the reasoning, not for reading first.
 | [Ecosystem-Survey](Ecosystem-Survey) | 2026-07-12 | what other Humankind plugins solved (2021–2024 game versions — re-verify every signature) | — |
 | [Headless-CLI-Design](Headless-CLI-Design) | 2026-08-08 | the original scoping; parts superseded by the build | [Headless-CLI](Headless-CLI) |
 | [Pack-Validator-Design](Pack-Validator-Design) | 2026-08-18 | the validation rule catalogue + the fault-injection drill | [Editor-Tools](Editor-Tools), [Headless-CLI](Headless-CLI) |

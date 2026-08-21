@@ -52,12 +52,4 @@
 - [Framework-Review](Framework-Review)
 - [Review-Backlog](Review-Backlog)
 
-**📁 Archived notes**
-*Frozen, not maintained — kept for the reasoning. Each names its replacement.*
-- [Audit-2026-07-31](Audit-2026-07-31)
-- [District-Dedicated-Visual-Feasibility](District-Dedicated-Visual-Feasibility)
-- [District-Footprint-Investigation](District-Footprint-Investigation)
-- [Ecosystem-Survey](Ecosystem-Survey)
-- [Headless-CLI-Design](Headless-CLI-Design)
-- [Pack-Validator-Design](Pack-Validator-Design)
-- [Preview-Texture-Postmortem](Preview-Texture-Postmortem)
+**📁 Archived notes** — older design notes, frozen; in the repo under `docs/notes/`
