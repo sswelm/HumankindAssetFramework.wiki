@@ -113,6 +113,53 @@ The deploy block's **Wheel bones (roll while moving)** + axle axis / loop frames
 > tube tapers to 3.84 wide and then flares back to 5.22 over its last 6 units — there is nothing to mark; skip it.
 > Marking the *cradle* as Muzzle is the trap: it pins the tip 26 units short and silently rescales the pivot slider.
 
+> **RECOIL — the one motion that needs the barrel on its OWN bone (2026-08-22).** **Recoil (fraction of tube)** is
+> how far the tube kicks back when the gun fires, as a fraction of its own breech→muzzle length — a fraction, so the
+> dial means the same distance-relative-to-the-gun on any model at any scale, and measured breech-to-muzzle rather
+> than trunnion-to-muzzle so that moving *Gun pivot* doesn't silently change what the number means. **0 = off**, and
+> off means the `Barrel` bone is never created: a gun that never recoils costs no bone and regenerates byte-identical
+> to before the feature existed (verified — bone lists match the shipped M114 rig exactly).
+>
+> With it on, the **Gun**-marked parts move onto a new `Barrel` bone, a child of `Gun`, and the **Cradle**-marked
+> parts stay behind. *That* is the split the Cradle role was created for. Mark no cradle and the whole assembly
+> slides back together, mount and all — the Lab warns about it.
+>
+> Two design points worth keeping:
+>
+> * **THE SLIDE IS AN ARC, because a bone's own translation does not render.** This is the whole reason recoil is
+>   hard, and it cost a full debugging cycle to re-learn. The clip can bake a perfect translation and the engine's
+>   **own** `GetPoseTRS` can decode it perfectly — measured in-game, `SLID 0,3 (0,0,-0.001)->(-0.001,-0.013,-0.301)`,
+>   matching the authored frame to three decimals — and **the barrel still will not move a pixel**. Law 5: bone
+>   positions are held at BIND and only orientations propagate. But *a position derived from an ANCESTOR's rotation
+>   does bake*, by forward kinematics. So the rigger builds a hidden **`RecoilArm`** whose pivot sits far off the
+>   bore, hangs `Barrel` under it, and **rotates the arm** by `θ = slide/R`: the tube swings `R·θ` along its own
+>   bore — a near-straight slide — while tilting only `θ`. Chain `Root → Gun → RecoilArm → Barrel`, so it still
+>   rides the elevation. Measured at peak: −11.87 along the bore (asked 11.96), 3.4 off-bore, 3.0° tilt.
+>   **The far-pivot trick is not a legacy workaround for missing translation support — it IS the mechanism.**
+>   Residual tilt is the price of faking a slide with an arc, and `R` must stay finite: a pivot at infinity collapses
+>   bone chains through float32 cancellation (the old `1e9` sentinel bug).
+> * **Recoil lead-in (frames)** holds the gun still before the kick. The engine decides when the attack clip
+>   *starts*, from a strike clock that is only an estimate (`miss/rate + 0.2`, capped at 3 s), so it can begin while
+>   the gun is still slewing. The front of the clip is the part we own outright — raise this until the kick visibly
+>   lands after the turn. 24 fps, so 24 = one second.
+> * **The asymmetry is what sells it, not the distance.** The kick takes the first ~15% of the clip and the ride
+>   forward gets the rest, derived from **Recoil frames** rather than given its own dial, so it cannot be set to a
+>   shape that reads wrong. At 16 frames that is 2 back, 14 forward.
+>
+> * **The clip HOLDS the deployed pose — and that is correct.** A role clip poses the whole skeleton, so bones it
+>   does not key sit at the reference pose; keying only the barrel fires the gun from its *travel* pose (level tube,
+>   folded trails). So the clip carries the end-of-`Deploy` pose flat across its own length. This looks like it
+>   should violate *"BIND must equal animation frame 0"* from **The engine contract**, and it does not: that contract
+>   governs the **primary (Idle/reference)** clip, which is what defines the reference pose. A **role** clip
+>   legitimately encodes a non-identity pose against it — Law 2 is the same rule from the other side (a stance
+>   belongs in a role clip, never the primary). The proven M114 confirms it: `deploy_convert`'s `make_role` writes
+>   **absolute poses, no delta-rebasing**, and its `recoil` role is authored from `m_home` captured at `deploy_end`.
+>
+> **Recoil is a TRANSLATION**, and the clip bake is rotation-only by default — tick **Keep bone translations** on the
+> entry or the bake discards it and the gun does not move at all. That flag is the whole reason this can be an honest
+> slide rather than the far-pivot `RecoilArm` rotation trick `deploy_convert` was forced into. Assign `Recoil` to the
+> **Attack clip**.
+
 > **THE M114, END TO END — the worked example (2026-08-22, verified in-game).** A towed howitzer rebuilt from a raw
 > Sketchfab GLB on a Vehicle Lab rig, wheels + trails + gun, no converter. The shipped settings:
 >

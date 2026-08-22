@@ -998,6 +998,54 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
   with Deploy conversion OFF, Convert raw rig ON, Fix 100× OFF, Auto-ground ON, Idle stance `Spin[0..0]`, Movement
   `Spin`, every `deploy…`/`recoil` clip field cleared. **"In game it moves perfectly."** Cost, as agreed for step 1:
   the fold/deploy/recoil are gone on that unit until re-authored on the clean rig.
+- **THE HOWITZER KICKS (2026-08-22, verified in-game).** *"Alright, it finally works."* The M114 rebuilt on a Vehicle
+  Lab rig now rolls its wheels, folds before it turns, spreads its trails on arrival, raises to 45°, waits for the
+  turn, and **recoils when it fires**. Getting the last part took two distinct bugs and four wrong theories.
+  **Bug 1 — a bone's own translation does not render.** The clip baked the slide correctly and the engine's *own*
+  `GetPoseTRS` decoded it correctly (`SLID 0,3 (0,0,-0.001)->(-0.001,-0.013,-0.301)`, matching the authored frame 8
+  to three decimals) and the barrel still did not move a pixel. That is Law 5: bone positions are held at BIND and
+  only orientations propagate. `deploy_convert` had the verified finding written down the whole time — *"a bone's OWN
+  local translation is DROPPED ... but a bone's position derived from an ANCESTOR's rotation DOES bake"*. So the
+  slide is now an arc: a hidden **`RecoilArm`** pivot 228 units off the bore with `Barrel` under it, rotated by
+  `θ = slide/R`. At peak the muzzle travels −11.87 along its own bore (asked 11.96), 3.4 off-bore, 3° residual tilt.
+  The far-pivot trick is not a legacy workaround for missing translation support — **it is the mechanism**.
+  **Bug 2 — the recoil armed UNHELD.** The gun then kicked at the instant the order was given while the muzzle flash
+  correctly waited: the two halves of "turn, then attack" asked different questions. `ApplyTurnEase` resolves a rate
+  as per-model → **category** → global; the fire arming asked `turnRate > 0f || e.turnRate > 0f`, which skips the
+  category dial, so a land unit eased entirely by `land=180` never armed `waitAlign`. Extracted as
+  `EffectiveTurnRate(e)` and used by both. Two further holds were tightened en route: the attack-pose deferral
+  skipped its alignment re-check whenever the strike clock supplied the deadline, and the recoil's own release used
+  that clock exclusively — both now require the clock elapsed **and** the pawn actually aimed, still capped at 4 s.
+  Finally a **Recoil lead-in** dial pads the front of the clip, because the engine decides when the clip *starts* and
+  its clock is only an estimate; the front of the clip is the part we own outright.
+- **WHAT THE PROVEN RECOIL ACTUALLY DOES — and a flip-flop worth recording (2026-08-22).** The kickback did not play
+  in game. Reading *"BIND must equal animation frame 0"* out of the engine contract, I blamed the `Recoil` clip's
+  non-identity frame 0 (it held the deployed pose so the gun would not fire from its travel pose) and reverted the
+  hold. That was **wrong**, and the turntable said so immediately — the gun went back to firing horizontal. The
+  proven M114 settles it empirically: `deploy_convert`'s `make_role` writes **absolute poses with no delta-rebasing**,
+  and its `recoil` role is authored from `m_home` captured at `deploy_end` — *the deployed pose*. The bind==frame-0
+  contract governs the **primary (Idle/reference)** clip, which defines the reference pose; a **role** clip
+  legitimately encodes a non-identity pose against it. Law 2 is the same point from the other side: the stance
+  belongs in a role clip, never the primary. Hold restored. The real cause of the in-game failure is still open, so
+  `[AnimDiag]` now covers the **attack** role and reports **translation** (`SLID d (t0->tm)`, via the engine's own
+  `GetPoseTRS`) — the one motion, on the one role, the scan could not previously see. Lesson: two opposite changes on
+  two readings of the same paragraph is a sign to go and measure, not to read it a third time.
+- **RECOIL: THE BARREL FINALLY GETS ITS OWN BONE (2026-08-22).** "Of course `keepTranslations`, what else?" — and
+  that is the point: the flag exists, so recoil can be an **honest slide** instead of the far-pivot `RecoilArm`
+  rotation trick `deploy_convert` was forced into for want of any translation at all. New **Recoil (fraction of
+  tube)** + **Recoil frames** dials. Marked **Gun** parts move onto a new `Barrel` bone, a child of `Gun`; marked
+  **Cradle** parts stay — the split the Cradle role was invented for, one step after it was named. The fraction is
+  measured breech→muzzle, not trunnion→muzzle, so turning *Gun pivot* cannot silently change what the number means.
+  **Identity rest, deliberately:** the obvious rig points the bone down the bore so recoil is `−Y`, but a
+  non-identity rest is mangled by the skeleton bake (the measured `(21.096,0,0)` → `(-0.00932,0,-0.00466)`), so
+  `Barrel` is axis-aligned like every other bone here and slides by a local translation along the rest-frame bore —
+  which, being a child of `Gun`, rotates with the elevation for free. **Verified offline:** `0.00°` deviation from
+  the bore both level and elevated 45°, constant 23.93-unit slide, and *only* the tube moves — cradle, trails,
+  wheels and hull all sit at `+0.00`. With recoil off the bone list is identical to the shipped M114 rig, so every
+  gun already baked regenerates unchanged. The kick is a derived ~15% of the clip with the ride forward taking the
+  rest (2 frames back, 14 forward at 16) — the asymmetry is what reads as a shot, so it is not left to be set wrong.
+  One measurement error caught in the making: an early check reported 8° of bore deviation under elevation, which
+  was the *test* picking different min/max-Y vertices once the tube rotated, not the rig.
 - **CRADLE — THE PART THAT HOLDS THE CANNON, GIVEN ITS PROPER NAME (2026-08-22).** The user had marked `cannon2` as
   *Muzzle* — "I called it the muzzle because it's one part" — and the run's own readout caught it: `tip=(-0.00,
   -34.14, 19.25)`, pinning the muzzle 26 units short of the real one at `Y −60.55`, which silently shrank the
