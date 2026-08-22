@@ -31,6 +31,16 @@ Severity key: 🔴 fix soon (silent data loss / silent no-inject) · 🟡 worth 
 
 | Date | Fix |
 |---|---|
+| 08-22 | **A2 re-examined — split still declined, memorisation fixed**: the cited "proven bug" (the two 08-21 races) was in neither `ModelEntry` case; instead all 24 mutable fields now declare `[MainThread]`/`[Locked]`/`[Concurrent]` with `ModelEntryThreadTests` (fault-injected, `[Concurrent]` machine-checked) — 17 of 23 collections had declared nothing |
+| 08-22 | **Hot path de-spiked**: the five per-frame polls labelled SPIKE/EXPERIMENTAL promoted to what they are (or, for the two diagnostics, documented as `[Debug]`-gated + latched); the parked `UseDeepClone` hack + its orphaned helper deleted (46 dead lines); `tools/check-hot-path.sh` (gate, fault-injected) keeps a label from outliving its experiment |
+| 08-21 | **A7 — the catalog's green light now means what it says**: `tools/check-catalog.sh` (push gate, fault-injected) fails on any by-name reflection literal that isn't catalogued or reason-allowlisted; catalog 95 → 130 types (~330 members); the A6 "every by-name site" claim corrected in place. bindcheck caught one of my attributions (`WriteContent` on the abstract base) |
+| 08-21 | Smoke **load tier** runs automatically on the first frame after the loading screen hides (`LoadingScreen.VisibilityChanged`, `SmokeOnLoad`); `typeprobe --find` added to locate seams headlessly |
+| 08-21 | Smoke **live-pawn truth**: skeleton truth per live pawn, pose-hook liveness, on-demand sub-pawn walk audit — the engine-level checks for the three bug classes drills caught by eye (verification-pyramid finding; the fake-object seam was declined, see Decisions) |
+| 08-21 | `disabled` honoured on the declared-override path — merge extracted to pure `MergeModels` + 4 tests; `CropAtlasTile` readback hardened with `try/finally` (the fourth site the 08-21 sweep missed) |
+| 08-21 | Smoke `InjectionErrors`: per-session ledger of named sites (once per site, reset on re-arm, sites in the verdict) — was a never-reset per-frame counter that FAILed the smoke for the whole process after one transient error |
+| 08-21 | **Session-state registry**: every static collection declares `[SessionScoped]` / `[ProcessLived]`, `SessionStateTests` fails the build on a bare one; found 2 never-cleared descId maps + 6 Time.time/state lists in triage (external structural critique) |
+| 08-21 | Config `[Debug]` section: 5 investigation dials moved out of the play-facing sections, 2 dead keys deleted |
+| 08-21 | Pack tuning tables (`unitScales`/`eraGrid`/`formationThresholds`) parsed from the RESOLVED packs in mod order via pure `PackTuning.Parse`, cross-pack interactions named in the load report — they had bypassed pack resolution entirely (external-agent finding, verified) |
 | 07-05 | Registry atomic write (`.tmp` + `File.Replace`), corrupt-file guard (`.corrupt.json`, Save refuses), versioned project backup + auto-restore |
 | 07-05 | `RunBounded` 3-min cap on all five shell-outs (but see **E4** below — one unbounded path remains) |
 | 07-05 | `[SerializeField]` form persistence; dead `LoadHookPatch` removed; F8 window un-broken |

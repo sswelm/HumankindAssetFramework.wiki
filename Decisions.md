@@ -161,6 +161,20 @@ are untouched; the pack contract (the `clip*` JSON arrays) is unchanged on both 
 restructuring of `ModelEntry` is on the table only with a *proven* bug from the shape it removes, and only as the
 bounded slice that removes it. The per-unit runtime dictionaries stay as they are — no bug, hot path, threaded.
 
+**Re-examined 2026-08-22 — split still declined; the real complaint fixed another way.** A review asked to reopen the
+split, arguing that Architecture.md §2's four-locked-field table is the shape leaking into the docs, and offering **the
+two 08-21 data races as the "proven bug"**. Checked: *neither race was in `ModelEntry`* — one was the `memberCache` /
+`fieldCache` **statics** in `UniversalInject.Reflection.cs`, the other `ResetDistrictSessionState` clearing
+**DistrictInject's** collections off-thread. A split would have prevented neither, so the trigger above is not met.
+Two further facts narrowed it: the split's cost was quoted as ~200 call sites, but the four locked fields have **53**
+between them; and config/state separation already *partly* exists by construction — the 68 inherited members are the
+shared `Haf.Schema` config, so the mixing is only within the 92 own members. What the review was right about is
+**memorisation**, and looking for its evidence found worse than it claimed: of `ModelEntry`'s 23 mutable collections,
+only **6** stated any thread discipline. So the fix is the pattern this codebase now uses everywhere — declare and
+enforce (`[MainThread]` / `[Locked]` / `[Concurrent]` + `ModelEntryThreadTests`, Architecture.md §2) — which covers all
+24 mutable fields instead of 4, touches no call site and no hot path, and leaves the split available if a bug ever does
+trace to the shape.
+
 ## >127-bone rigs: pair-merge on the deploy path, not zero-weight slimming (2026-08)
 The GPU skinning wall is a per-vertex **bone-index** limit of **128** (indices break past 127) — *not* 256. A rig with
 verts weighted to bones past index 127 breaks. `deploy_convert` pair-merges instanced link chains to ≤126; `rig_anim`'s
@@ -184,6 +198,41 @@ equals. See [Multi-Mod.md](Multi-Mod).
 When two packs target the same pawn, the first-loaded one (now = earlier in Humankind's mod order) keeps it, logged
 loud; a replacement must be **declared** in the pack's `overrides`. No implicit or silent overrides. **Why:** silent
 overrides make a multi-pack setup undebuggable.
+
+## Session-scoped state is declared, not remembered (2026-08-21)
+
+**Decision:** every static collection in the plugin carries a lifetime attribute — `[SessionScoped]` (the
+`SessionState` registry clears it on the scope's reset), `[SessionScoped(Manual = "site")]` (hand-reset at a named
+seam) or `[ProcessLived("why")]` — and a reflection test fails the build on a bare one.
+
+**Why:** the project's most-repeated bug class was "a static survived re-arm" (the Oracle incident, the `_DRILL`
+pack-data bug, the tank-destroyer donor skin). The rule against it lived in a comment and a hand-list of ~60
+`.Clear()` calls across sixteen partial files, so it held only as long as every author remembered it. The first run of
+the test found two descId-keyed maps that had never been cleared. Enforcement costs one attribute per field and
+runs in CI with no game.
+
+**What it does not do:** prove order. The hand-written lines around the bulk clear still own the sequence, and
+non-collection statics (`bool`/`int` latches) are outside the rule. A triage reason on `[ProcessLived]` is
+mandatory — "constant" and "type cache" are fine; an empty one fails.
+
+## The injecting 18k lines are verified in the live game, on demand — not through a fake object model (2026-08-21)
+
+**Decision:** the reflection half is verified by the in-game smoke test reading the *engine's* state on demand
+(live pawn slots, the pose hook's own timestamps, a fresh sub-pawn scene audit), plus the pure-extraction pattern
+for decision logic. No fake-object seam under the reflection accessors; no always-on verification.
+
+**Why:** a reviewer proposed a thin seam over `GetMember`/`SetMember`/`Invoke` with a recorded type graph so the
+decision logic could run in xUnit. Measured: reflection is *not* funnelled — ~660 accessor calls but also ~350
+direct `AccessTools` and ~400 `.GetType()` sites, ~1,450 in all — so the seam would be a rewrite before the first
+test. And a type graph gives types, not values; the decisions depend on runtime values the game assigns (ids per
+session, which collection holds a squadron, a packed property). Every drill-caught bug this week was one of those
+assumptions being wrong — a fake built on the same assumptions would have passed them all. The user also ruled out
+always-on automation on performance grounds: checks run when the button is pressed, never per frame.
+
+**What it means in practice:** a drill-caught bug earns a smoke check that reads the engine at the level the bug
+lived (see Editor-Tools.md, Smoke Test), and decision logic that *can* be pure is extracted and tested (`PoseMath`,
+`DialConfig`, `PackTuning`, `MergeModels`, `GatherLivePawnFacts`, …). "Coverage target = theatre" still holds;
+"the seams are untestable" does not — they are testable in the one place they are real.
 
 ## A focused unit suite, not broad coverage or an in-game test framework (settled)
 The plugin has a bounded suite (**111 tests**) over the **pure logic that runs outside the game** (parse / schema /

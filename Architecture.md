@@ -56,8 +56,18 @@ main-thread.
    *queues*, never a direct Destroy from a reset.
 2. **Off-thread code never mutates a plain collection the main thread reads.** Shared state is one of exactly three
    shapes: a **concurrent type** (`ConcurrentQueue`, the `ConcurrentDictionary` reflection caches in
-   `UniversalInject.Reflection.cs`), **locked on every access** (`e.stateSamples`, `e.activeFires`, `e.deploySamples`,
-   `e.phaseTracks`, `FacingPersist.live`), or **published-once-and-snapshotted** (next point).
+   `UniversalInject.Reflection.cs`), **locked on every access**, or **published-once-and-snapshotted** (next point).
+   **On `ModelEntry` this is declared, not memorised (2026-08-22).** Its ~90 config members are immutable after load
+   (the inherited `Haf.Schema` half contributes *no* mutable collection — a test pins that), and every one of its 24
+   mutable fields carries `[MainThread("owner")]`, `[Locked("why")]` or `[Concurrent("why")]`; `ModelEntryThreadTests`
+   fails the build on an undeclared one, and `[Concurrent]` is machine-checked against the field's real type. So the
+   rule reads **"config is immutable; every mutable field declares its discipline"** rather than a list of four names
+   to remember. Today that resolves to 19 main-thread, 4 locked (`stateSamples`, `activeFires`, `deploySamples`,
+   `phaseTracks` — pinned by the test), and 1 concurrent (`fireGuidQueue`, the only `ModelEntry` field the off-thread
+   hooks touch). `FacingPersist.live` is locked the same way but lives outside `ModelEntry`, so the rule doesn't cover
+   it. What the rule does **not** prove: that a `[Locked]` field's every access site takes the lock, or that a
+   `[MainThread]` claim is true — it proves someone wrote an answer down, so a wrong one is a line to argue with in
+   review instead of silence.
 3. **`entries` is published once and never mutated.** `LoadRegistry` builds a fresh list and assigns the field in one
    write (`entries = built`). Readers — including the sim-thread `FindEntryForUnitDefinition` — take `var snap =
    entries` and iterate the snapshot. A retry publishes a *new* list; it never `Add`s into the live one. (The 07-19
@@ -108,8 +118,17 @@ the compressed facts:
 1. **Everything a session produces is session-scoped state and is reset on re-arm**: learned ids (`skeletonId`,
    `animId`, `descId`, the per-role anim ids), the per-unit state maps keyed by unit GUID / sub-pawn instance id (a new
    game can *reuse* those ids), the isolated layer / hand-prop layer / adjusted-atlas clones, the AudioListener latch,
-   the district tiles / leaves / bind slots / scoped states. `RearmModelRegistration` is the canonical list; if you add
-   session-scoped state, add its reset there — a hand-rolled copy has already drifted once.
+   the district tiles / leaves / bind slots / scoped states. **Since 2026-08-21 this is enforced, not remembered:**
+   every static collection in the plugin must carry `[SessionScoped]` (the `SessionState` registry clears it on the
+   matching reset — `Model` in `RearmModelRegistration`, `District` in `ResetDistrictSessionState`),
+   `[SessionScoped(Manual = "site")]` (reset by hand at the named seam — lock-guarded, nulled, or owned by another
+   hook) or `[ProcessLived("why")]` (a type cache, a name-keyed once-log, per-tick scratch). A bare static collection
+   fails `SessionStateTests` in CI — no game, no Unity. The first run of that test found two descId-keyed maps that had
+   never been cleared (`sizeFormApplied`, `sizeFormUnitName`: the formation-by-size swap silently skipped in a second
+   session) plus the turn/hug/aim state lists. What the registry cannot prove is **order** — the hand-written lines
+   around the bulk clear (`cachedEra`, the per-entry id resets, the layer destroys, `S = new ScopedState()`) still own
+   the sequence; keep them in the same function. Non-collection statics (`registered`, `cachedEra`, `deployMoveState`)
+   are outside the rule and stay on the hand-list.
 2. **Registration must precede `Apply`.** `Apply` snapshots `BoneInfos` into the GPU skeleton buffer; anything you
    change on a skeleton afterwards (a rebase, a rename) never reaches the GPU. Hence `RebaseRootIdentity` runs inside
    `EnsureRegistered`, before `RegisterMeshCollection` + `Apply` — not in `RepointMatch`.

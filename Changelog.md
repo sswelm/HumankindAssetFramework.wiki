@@ -12,6 +12,143 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
 
 ## Infrastructure
 
+- **`ModelEntry`'S THREAD DISCIPLINE IS DECLARED, NOT MEMORISED (2026-08-22).** A review asked to reopen the A2
+  god-object split, citing the two 08-21 data races as the "proven bug from the shape" that Decisions.md requires.
+  **Neither race was in `ModelEntry`** — one was the reflection-cache *statics*, the other DistrictInject's collections
+  — so the trigger wasn't met, and the quoted cost was off too (the four locked fields have **53** call sites between
+  them, not ~200). But the underlying complaint was fair, and checking it found something worse than the review
+  claimed: of `ModelEntry`'s **23 mutable collections, only 6 stated any thread discipline at all**; the other
+  seventeen said nothing, on an object reachable from a simulation thread, guarded by exactly the kind of comment
+  Architecture.md §2 already records as "a claim, not a guard" (both 08-21 races hid behind one).
+  So: `Patches/ThreadDiscipline.cs` — every mutable field on `ModelEntry` declares `[MainThread("owner")]`,
+  `[Locked("why")]` or `[Concurrent("why")]`, and `ModelEntryThreadTests` fails the build on an undeclared one.
+  `[Concurrent]` is **machine-checked** against the field's real type (and the converse: a concurrent-typed field
+  can't be filed as plain main-thread state), the four Architecture §2 names are pinned so a silent demotion fails,
+  and a test asserts the inherited `Haf.Schema` half contributes no mutable collection — so "config is immutable" is
+  true by construction, not by habit. Triage: **19 main-thread, 4 locked, 1 concurrent** (`fireGuidQueue`, the only
+  `ModelEntry` field the off-thread hooks touch). Fault-injected both ways: an undeclared new field and a false
+  `[Concurrent]` claim each fail by name. Architecture.md §2 now states the rule instead of listing four names; the
+  split stays declined, on the record, with the reasons.
+
+- **THE HOT PATH NO LONGER CALLS ITSELF A SPIKE (2026-08-22).** A review counted 52 `SPIKE`/`EXPERIMENTAL` markers and
+  named five on the per-frame path: `PollWonderRows`, `PollDistrictMainRows`, `PollRepoDump` / `ProbeAxisGrowth`,
+  `TickDistrictMeshSwap`. Checked, and the split matters: **32 of the 52 are in `Plugin.cs` as config-key
+  documentation** — a description that warns a player "EXPERIMENTAL: this footprint mask is a work in progress" is
+  honest labelling, not shipped-spike code — and one of the rest is a *war story* about a rendering artifact literally
+  named "the spike plague". But the five call sites were real, and the principle is right: **a shipped plugin
+  shouldn't run code its own comments call a spike.** What was actually true of each:
+  - `PollWonderRows` — **promoted**. It is how a custom Artificial Wonder renders at all (the Oracle); config-gated
+    and latched once every cell is filled. Label dropped, cost owned, `[District] WonderNativeRows` description
+    rewritten (it no longer says SPIKE to the player).
+  - `PollDistrictMainRows` — **promoted** to what it is: the shared-cell district path, the documented alternative to
+    `DistrictSelectorTile`. Config-gated (blank = off), then 1-in-30 frames.
+  - `PollRepoDump` / `ProbeAxisGrowth` — **already correct**, now said out loud: `[Debug]`-gated *and* one-shot
+    latched, so they cost two bool reads a frame with the default config.
+  - `TickDistrictMeshSwap` — **promoted**: it is the district axis's own per-frame driver (isolate path), shipped and
+    documented in District-Visuals.md, no-op with no district entries.
+  - `UseDeepClone` — **deleted**. A parked hack behind an always-false flag, plus the 45-line helper only that dead
+    branch called: 46 lines of code the plugin shipped and never ran.
+  - The **cost** half of the finding is history: the 1,350 µs/frame `WonderRows` was fixed in the 08-21 perf pass.
+    Measured now, every one of these buckets sits below the FrameCost top-six cutoff (<35 µs on a 19-model save).
+  - **`tools/check-hot-path.sh`** (new, in the push gate, fault-injected): `Plugin.Update()` may contain no `SPIKE`
+    at all, and `EXPERIMENTAL` only when the same line names its gate (`EXPERIMENTAL (opt-in, [Props] …)`). The label
+    can't outlive the experiment again without failing a push.
+
+- **A7 — THE CATALOG'S GREEN LIGHT NOW MEANS WHAT IT SAYS (2026-08-21).** A review made a measurable claim: `bindcheck`
+  can only validate what is *catalogued*, so `95/95 clean` is a statement about the catalog, not about the binding
+  surface — and ~55 game-shaped member names were read by name and absent from it. Reproduced mechanically and it was
+  **worse: 84**, including four the reviewer named by hand, each behind a silent catch on a functional path —
+  `FacingAngleOffset` (battle aim), `IdleAudioEvent`, `CurrentTechnologicalEraIndex`, `BonesCount`. The A6 entry's
+  "every non-diagnostic by-name site" was a hand sweep; it is corrected in place above.
+  - **`tools/check-catalog.sh`** (new, in the push gate): extracts every string literal passed to a by-name reflection
+    accessor, subtracts the catalog, subtracts an allowlist where **every entry carries its reason** (Unity/BCL names;
+    four *tolerant probes* that already try several names and cope with all absent), and fails on the rest. Pure source
+    analysis — no game needed. Fault-injected both ways on the day it was written: dropping `BonesCount` from the
+    catalog and adding a new uncatalogued site were each caught by name, and the baseline returned green.
+  - **The catalog grew 95 → 130 types (~330 members)**: the GPU descriptor/fragment/animation entry structs, the
+    Fx one-mesh + vertex records, the ground-material chain, the atlas entry/element structs, the database matrices,
+    the audio GUID and event-handle boxes, the simulation battle types. `typeprobe` gained **`--exact <name>…`** (which
+    types declare this member, one pass over the DLLs) — the tool that made attribution evidence-based instead of
+    name-guessing.
+  - **bindcheck adjudicated, and caught one of mine**: `WriteContent` attributed to `ContentLayer.vertexBuffer`, whose
+    *declared* type is the abstract base — the member lives on the generic subclass, and `Pos` on the Bones-format
+    vertex struct the resize path is guarded to touch. Both re-bound to their real types. Final: **`130/130 types |
+    0 member(s) missing`**, and `catalog surface: OK — all 275 by-name literal(s) catalogued or allowlisted`.
+
+- **SMOKE TEST, LOAD TIER — automatic at the end of the loading screen (2026-08-21).** User: "move part of these
+  tests to the end of the loading screen — as long as the game is not loaded yet, I'm fine with performing tests."
+  The seam is `Amplitude.Mercury.LoadingScreen.VisibilityChanged` (a static `Action<bool>` the game's own cursor,
+  windows and analytics managers subscribe to; found with the new `typeprobe --find <substring>` mode, no launch);
+  `false` = the screen just hid. HAF subscribes at Awake (no Harmony patch, catalogued so bindcheck guards it) and runs
+  the **load tier** on the next Update: bindings, registry, roles, assets, sounds, files, GPU budget, district tiles,
+  seams — everything that needs only the loaded world, a few ms once. The **full tier** (the F8 button) adds the
+  live-pawn checks, which need pawns and a few hook frames. Verdicts are tagged `[load]` / `[full]` in the log, the
+  F8 panel and `haf_smoke_report.txt`; `SmokeOnLoad=false` keeps it button-only. Skipped when no registry session
+  is registered (a return to the main menu also hides a loading screen).
+
+- **SMOKE TEST READS THE ENGINE, NOT JUST THE REGISTRY (2026-08-21).** A structural review called the verification
+  pyramid inverted — 445 tests over ~3k lines of pure logic, a person's eyes over the ~18k that inject. The proposed
+  fix (a fake-object seam under the reflection accessors) was declined: reflection is not funnelled (~1,450 sites
+  across `GetMember`/`AccessTools`/`GetType`), and a fake would encode the same assumptions about the game every
+  drill-caught bug this week disproved. The user's direction instead — *on demand, no per-frame cost, better smoke
+  tests* — became three live checks, each for a bug class a drill caught by eye: (1) **skeleton truth** — every live
+  pawn slot carrying one of our descriptor ids must sit on OUR skeleton (the tank-destroyer-shows-donor class);
+  (2) **pose-hook liveness** — an entry with live pawns the hook hasn't touched in 5 s is a FAIL ("models just
+  stopped animating"); (3) **sub-pawn walk coverage** — the walk is re-audited against a full scene scan at smoke
+  time (zeppelins / hovercraft / drones were missed this week by a walk that had self-verified before they spawned).
+  The classifier is pure (`GatherLivePawnFacts`, 5 tests); the runtime collects slots with the sweep's own loop.
+  `ModelEntry.lastPoseHookAt` stamps the hook; the PASS line shows `N live pawn(s) on our skeletons … [pose hook
+  fresh], sub-pawn walk W/S`. First in-game run FAILed on the stealth corvette — a RETEXTURE-ONLY entry with no
+  skeleton of its own, which the pose hook never matches by design; both checks now gate on an authored skeleton,
+  the same lesson the asset check learned on its first run. Drilled: PASS, 19 live pawns across 6 entries, walk 53/45.
+
+- **`disabled` HONOURED ON THE DECLARED-OVERRIDE PATH + the fourth readback site hardened (2026-08-21).** Two review
+  findings, both verified. (1) The `e.disabled` check sat on the no-prior-owner branch of the model merge only, so a
+  pack whose *declared override* was `disabled: true` still replaced the owner — the debug switch died in exactly
+  the case a modder uses it (testing an override against the original). The merge is now the pure `MergeModels`
+  (`MergeModelsTests`, 4 cases): a disabled entry never enters the build on any path, and a disabled declared
+  override leaves the owner in place with a `DISABLED:` note in the load report. (2) `CropAtlasTile` (the
+  `haf_ground_colors.json` readback) restored `RenderTexture.active` and released its temp RT on the success line
+  only — a throw in Blit / ReadPixels / Apply would leave the active target pointing at our RT (corrupting the next
+  draw) and leak the RT + `Texture2D`. Now `try/finally`, like the three sites the 08-21 sweep had already hardened.
+
+- **SMOKE INJECTION ERRORS: A PER-SESSION LEDGER OF NAMED SITES, NOT A FRAME COUNTER (2026-08-21).** Review finding,
+  verified: `InjectionErrors` was an `int` bumped in the per-pawn-per-frame pose hook and never reset, so one throwing
+  model turned the smoke's second hard-FAIL signal into a five-digit count, and a transient session-1 error FAILed the
+  smoke for the rest of the process — including after a clean reload. Now `NoteInjectionError(site)` adds to a
+  `HashSet` of sites (`register`, `repoint`, `fragments`, `pose:<model>`), counted once each; `RearmModelRegistration`
+  clears it (under the ledger lock) with the one-shot log flag, so a recurring error re-logs once per SESSION and a
+  clean reload gets a clean verdict. The verdict names the sites: `FAIL (1 injection error(s) at pose:TankDestroyers)`.
+  Judgment call, recorded: the session-2 smoke forgets a session-1 error — the smoke answers "is HAF working *now*";
+  the log keeps the history. Test: 500 frames of one throwing model = 1 error, named.
+
+- **SESSION-SCOPED STATE IS DECLARED, NOT REMEMBERED (2026-08-21).** An external structural critique put it exactly:
+  findings like "every descId map gets cleared on re-arm" are rules that exist only in a human's head and a comment,
+  across 16 partial files sharing ~150 static collections. Now `Patches/SessionState.cs` gives each one a declared
+  lifetime — `[SessionScoped]` (the registry clears it on `Reset(Model|District)`), `[SessionScoped(Manual = "site")]`,
+  or `[ProcessLived("why")]` — and `Tests/SessionStateTests.cs` reflects over the assembly and fails on any bare static
+  collection. `RearmModelRegistration` / `ResetDistrictSessionState` call the registry instead of ~30 hand `.Clear()`s.
+  The first run of the rule found **9 fields the grep-based sweep had missed** and, in triage, **two real leaks**: the
+  descId-keyed `sizeFormApplied` / `sizeFormUnitName` had never been cleared (a new session reuses descriptor ids, so
+  the formation-by-size swap could silently skip), plus the turn / hug / aim state lists and `freezeLogSkels`,
+  `sweepLast`, `pawnLiveLast` (Time.time-stamped; the clock resets per session). Triage: 125 attributed fields.
+- **CONFIG `[Debug]` SECTION (2026-08-21).** The `.cfg` a stranger opens had 43 keys on one surface, several labelled
+  TEMP / CATERPILLAR investigation / superseded. `DumpPawnRig`, `DistrictDebug`, `DistrictAffinityOverride`,
+  `DistrictEvolverGuid` and `AssetNameFilter` moved to a `[Debug]` section (a moved key returns at its default in an
+  existing `.cfg` — deliberate, these should be off in play); `TargetMod` and `StateProbePose0Move` — bound, never
+  read — deleted. `WonderNativeRows` stayed in `[District]`: "SPIKE" in its label, but it is the live wonder cell fill.
+
+- **PACK TUNING TABLES NOW FOLLOW PACK RESOLUTION (2026-08-21).** An external review agent found — and a read of
+  `LoadRegistry` confirmed — that `unitScales`, `eraGrid` and `formationThresholds` were regex-scraped in three loops
+  over the raw *discovery* file list, while the models merged over the *resolved* pack list. So a pack that resolution
+  had skipped (duplicate `modId`, unmet `dependsOn`) still resized every matching unit; "later packs win" meant later by
+  filename, not the player's mod order; and two packs' `unitScales` on one unit composed silently (×0.6 × ×0.6) under a
+  framework whose rule is "no silent overrides". Fix: the three loops became one pure `PackTuning.Parse` over the
+  resolved `(modId, text)` pairs — the `Pack` now keeps its raw text — that also emits a NOTE per cross-pack interaction
+  (shared `unitScales` match with the composed factor; an `eraGrid` row or the `formationThresholds` table taken over by
+  a later pack). Notes reach `haf_load_report.txt` as `TUNING:` lines and the log as `[Resize] cross-pack:` warnings.
+  Policy in Multi-Mod.md §How packs merge (9); 6 tests in `PackTuningTests` incl. the alphabetical-vs-mod-order case.
+
 - **PER-FRAME COST: MEASURED, THEN CUT 5.7 ms → ~0.6-0.8 ms (16.7% → ~2% of a 30 fps frame) (2026-08-21).** The user asked
   what the day's changes had cost; the answer was an estimate ("under 1%"). `Patches/FrameCost.cs` replaced the
   estimate with a number: every per-frame entry point — the `Plugin.Update` fan-out, bucket by bucket, and the
@@ -124,9 +261,14 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
   the formation builder's fields, the skeleton/fragment/vertex-buffer surface the scaled-clone and hand-prop paths
   rewrite, the scoped-district internals, the Resize Lab's era anchor, and — found last, by a receiver-aware sweep —
   `PawnDefinitionId` off the addon (the descriptor seed that arms the wrong-skeleton net, six sites) and the
-  sub-pawn's cached `pawnEntry` (the ghost-rotor source fix). Now **91 types, ~250 members, every non-diagnostic
-  by-name site**; what stays outside is listed in the catalog itself (the `DistrictDebug`-gated RepoDump dumps,
-  Prober's database lookup, two reads that live on runtime subclasses the declared type can't see).
+  sub-pawn's cached `pawnEntry` (the ghost-rotor source fix). Now **91 types, ~250 members**; what stays outside is
+  listed in the catalog itself (the `DistrictDebug`-gated RepoDump dumps, Prober's database lookup, two reads that
+  live on runtime subclasses the declared type can't see).
+  > **CORRECTION (2026-08-21, same day):** this entry also claimed "every non-diagnostic by-name site". **It was
+  > wrong** — a review extracted every member-name literal at a reflection call site and found **~80 not in the
+  > catalog**, several on functional paths behind silent catches (`FacingAngleOffset`, `IdleAudioEvent`,
+  > `CurrentTechnologicalEraIndex`, `BonesCount`). A6 was a *hand* sweep, so the claim was true of nobody's code for
+  > long. Closed properly by A7 below, which adds the members **and the gate that proves the claim**.
   **The finding on the way in:** `tools/bindcheck` — the headless "validates the ENTIRE catalog" tool from 08-16 —
   had never understood `CachedDerived`. It fell back to a bare-name lookup, which happened to work for 5 of the 12
   A5 struct types and reported the other 7 as `[MISSING TYPE]` on a clean build; nobody had run it since the struct
@@ -775,6 +917,107 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
   bindings genuinely needs the game's own DLLs.
 
 ## Units & animation
+
+- **PIVOT IN PLACE — ground and naval units turn first, then move (2026-08-22, built + unit-tested, NOT yet
+  drilled in-game).** Turn ease smoothed the facing but the game keeps translating the pawn from the very frame it
+  re-points it, so a tank ordered 150° around slid sideways into its new heading while already rolling — the user
+  called it out on closer inspection of ENC. `ApplyTurnEaseCore` now takes a `pivot` eligibility flag (every
+  category except `hover` and plane — a helicopter yaws while it translates): a heading change of at least
+  `turnPivot` degrees **parks the RENDERED position** on the turn-start spot (last frame's game position, stored on
+  the same position-joined `TurnState`) until the eased yaw is within 8° of the target, then **catches up** to the
+  game's live position at 1.5× its measured pace (≥ 2 u/s) and releases on arrival. Never while a strike aim is
+  armed; a 4 s failsafe and a >12 u jump release unconditionally; a second big turn mid-catch-up re-parks where the
+  unit is *drawn*. Dial: `pivot=<deg>` in `haf_turnease.txt`, **default 90** (the first turn-ease key with a
+  non-zero default — `TurnEaseDial.Pivot = 90f`, so an old file keeps it), `pivot=0` off; echoed in the `[TurnEase]`
+  line. Tests: the every-key parse and a 4-case default/explicit-zero theory (456 total).
+  **Drilled 2026-08-22: pure vehicles verified** — first finding: the artillery's **servant crew walked off** toward
+  the destination while the gun was still turning (human category, rate 0 → no turn state → nothing to park).
+  Fix: `ApplyPivotFollow` — a non-eased vanilla pawn standing on a parked unit's spot is drawn displaced by the
+  parked unit's own `pivotVis - pos` offset (no state of its own; holds formation, releases the frame the gun does).
+  **Crew verified in the second drill.** Then the per-unit override — first built as a Model Factory / schema
+  field, then **moved to the Formation Override unit link** on the user's call ("that way we can also configure
+  vanilla units"): `turnPivot` on the link (0 = absent = the dial under the category rule; > 0 = own threshold —
+  `1` = always turn fully first, even a helicopter; < 0 = never), parsed into `FormationOverride.TurnPivotByUnit`,
+  mapped to descriptors by `SweepTurnLinks` (`pivotByDesc`, the same core-token matching the Turn ease link uses)
+  and resolved by `PivotThresholdForDesc` for vanilla pawns AND our entries (an entry's descId is its unit's
+  vanilla descriptor). `ApplyTurnEaseCore` takes the threshold in degrees instead of a bool. The schema field,
+  regex key, validator rule and Factory field were taken back out so there is ONE route (parity PASS, 456 tests).
+  ENCReload: `FormationRegistry.turnPivot` + a Default / Custom angle / Never popup under the Turn ease row.
+  Lesson re-learned on the way: an Edit whose old_string starts with a newline eats the NEXT line's break —
+  three joined lines, caught by the build.
+  **Third drill finding — it turned toward the DESTINATION, not the next hex.** Decompiled the move: `DoMoveAlongTiles`
+  calls `FlipPawnsGrid(next tile)` once, but the pawns then ride `MoveAlongPoints(smoothPoints)` — a smoothed curve
+  through the tile centres — and their facing is that curve's tangent, which for "north on a hex grid" (NE then NW)
+  points at the end tile from frame one. Fix: at arm time the pivot latches the bearing to the nearest moving unit's
+  `PresentationUnit.NextWorldPositionOnPath` (`TryNextTileBearing`: army walk + the strike aim's `ToVector3` binding;
+  re-asked for the first 0.5 s since the arm frame can precede the move loop's publish), eases to THAT, then
+  `pivotStepDone` releases the park and hands the yaw back to the game's curve. `NextWorldPositionOnPath` added to
+  the `PresentationUnit` catalog entry (the A7 coverage gate caught the bare read; bindcheck 130/130).
+  **Fourth finding — "still sliding sideways".** The catch-up closed the gap along a straight CHORD to the live
+  position; on a zig-zag that chord runs north while the tank faces the NE leg. Now the hold RECORDS the game's
+  position + yaw every frame (`TurnState.trail/trailYaw`) and the catch-up REPLAYS that polyline at 1.5x (≥ 2 u/s),
+  drawing the cursor and easing the yaw toward the heading the game had at that point — the rendered unit rolls the
+  real legs facing along them. `[Pivot] arm / hex-step bearing / caught up / released` log lines make the next drill
+  readable from the log alone.
+  **Fifth finding — "it fights itself" (user's Custom 1° link).** Two arm rules were wrong: a re-arm was allowed
+  mid-replay (meant for a second big turn), so with a 1° threshold every difference between the replayed yaw and the
+  live yaw re-parked the unit every 0.5 s and yanked it toward a fresh hex-step bearing; and a pivot could arm while
+  already rolling, where the smoothed curve bends the heading a degree or two per frame. Now a pivot arms ONLY from
+  standstill (`TurnState.lastMovedT`, no movement for 0.25 s — read before this frame's own first step counts) and
+  never while one is live; after the turn the vanilla movement owns the unit, the replay merely carries the rendered
+  unit along the vanilla path to the live position. User's design: "only turn to the next grid cell, then let the
+  vanilla movement take over."
+  **Sixth finding — it turned toward the destination on the first leg.** The replay reproduced the game's recorded
+  headings, and the game's smoothed curve bends toward the end tile from frame one — so a tank that had just lined
+  up on the next hex immediately started crabbing. Replaced the trail replay with the user's THREE PHASES
+  (`TurnState.pivotPhase`): 0 TURN in place to the next-tile bearing; 1 DRIVE straight to that tile (`pivotStepPos` =
+  tile + the pawn's own formation offset, `StepPosFor`) with the heading LOCKED; 2 REJOIN — ease to the live position
+  at 1.5x while the yaw eases to the live heading, vanilla owns it, release on arrival. `TryNextTileBearing` now also
+  returns the tile and the unit centre. Log: `arm → faced the hex step → at first hex, vanilla takes over → rejoined`.
+  **Seventh finding — the log settled it: "still sliding like before".** `[Pivot] arm: turn 150 deg at 90 deg/s` →
+  `faced the hex step after 1.59 s` → `at first hex after 2.62 s` → `released by failsafe after 4.02 s, lag 2.7 u`.
+  The real unit had a 2.6 s head start; no catch-up closes 4 u naturally. **Every position-faking approach is now in
+  the graveyard.** Replacement: DELAY THE GAME. Decompiled the move start — the pawn's own Update re-calls
+  `PresentationPawn.StartMoveAlongTilesIfPossible` every frame while a tile move is queued, so `Hk_PivotMoveHold`
+  (`Patches/PivotHoldPatch.cs`, prefix → `ShouldHoldMoveStart`) answers "not yet" for `turn ÷ rate + 0.1 s` (cap 4 s):
+  the unit turns standing still (FlipPawnsGrid already stamped the new facing; the ease swings to it), then the
+  vanilla smoothed path starts from rest, untouched. Hold keyed PER UNIT (`moveHoldByUnit`, decided by the turn state
+  at the unit centre) so the crew waits with its gun. `TurnState.pivotDeg` is published by `ApplyTurnEaseCore` so the
+  hold reads the threshold off the same state as the rate (one source of truth, per the 08-05 lesson). Deleted:
+  pivot phases, trail, `ApplyPivotFollow`, `TryNextTileBearing`, `StepPosFor`; `NextWorldPositionOnPath` dropped from
+  the catalog, `StartMoveAlongTilesIfPossible` added (bindcheck OK). First drill of it: "no delay at all" — the log had
+  no `[Pivot] hooked …` line: this plugin patches from an EXPLICIT `hooks` list in `Plugin.cs` (so one missing game
+  member disables one hook, not PatchAll), and a new `[HarmonyPatch]` class is inert until it is listed there. Listed.
+  **Drilled: "much better, almost perfect, no more sliding"** — one leftover: a one-second wait at the first hex. The
+  log: a SECOND `holding move start 0.77 s: turn 60 deg` — the game hands the pawn its path in chunks and each
+  chunk's start passes the same seam. Gate: `TurnState.lastMovedT` (set by `ApplyTurnEaseCore` on any position
+  delta); `ShouldHoldMoveStart` refuses a unit that moved within the last 0.3 s — pivots happen from standstill only,
+  a rolling unit bends onto the next leg the vanilla way. **Still paused** ("turns, moves, turns again, pauses, moves
+  again"): the pawn genuinely STANDS at the chunk boundary for longer than 0.3 s, so the boundary counted as standstill.
+  Gate raised to a REAL stop (≥ 1 s), a released hold now persists until the unit has actually moved (the re-issued
+  chunk on release can't re-hold), and every chunk start that would have qualified logs `chunk start passed through:
+  stood X s, turn N deg` plus the hold line carries `stood`/`pawn-unit gap` — the next drill is measurable.
+  **Measured: `stood 1.5 s, pawn-unit gap 0.0 u`** — the pawn AND the unit holder genuinely stopped 1.5 s at the
+  intermediate tile before any second hold. The pawn-level seam was the wrong LAYER: holding only the pawns put them
+  1.8 s behind the holder, the army could no longer extend the running path (`CanModifyPawnsPath`), the first chunk ran
+  to Finalize (final-angle turn = "turns again"), and the next chunk started from rest. Moved the hold UP to
+  `PresentationArmy.UpdateWaitForReadyToMove` (called every frame from OnUpdate; it issues `DoMoveAlongTiles` when the
+  unit is idle or `ChangeMoveTiles` to extend): `ShouldHoldArmyMove` defers the WHOLE presentation move while the unit
+  is idle (`MoveAlongTilesState == None`), from a real stop (1 s), for `turn ÷ rate + 0.1 s`; the facing during the
+  hold is an aim override at the unit centre with the bearing between `positionHistory` tiles `idx` and `idx+1`
+  (`AStarResults.Steps[].TileIndex` → `ToVector3`) — the hex direction FlipPawnsGrid stamps on release. The history keeps
+  growing during the hold, so the released move gets the longer path at once. Catalog: PresentationArmy +4, PresentationUnit
+  `MoveAlongTilesState`, new `AStarResults`/`AstarStep` types (bindcheck 132/132). **Verified in-game 2026-08-22:
+  "Yes, finally, now it is moving perfect!"** — nine drills from the first cut to the one that ships.
+  **Follow-up — the howitzer folded WHILE rolling** (its state-driven pre-move clip keys off the first position
+  delta, which now comes after the turn). `IsMoveHeld(unit)`: both state polls count a held unit as moving from the
+  arm frame, so the fold plays during the turn; `ShouldHoldArmyMove` stretches the hold to ≥ the pre-move clip
+  (cap 8 s); the hold entry lingers 0.5 s past release so the poll never sees held→still→moving (which would have
+  flashed the AFTER unfold). **Verified** ("yes, it looks good"). Then generalised on request — "any time a unit
+  plays a deploy animation": `ShouldHoldArmyMove` now has TWO independent reasons to hold, the longer wins — TURN
+  (eased + pivoting + >= threshold to the next tile) and FOLD (state-driven with a pre-move clip: EVERY move start
+  from a real stop waits for the clip, turn or not; a model with no turn state uses the state poll's moving flag
+  for the stop test). Verified in-game 2026-08-22 ("it looks good").
 
 - **GLBCONV SPLIT-BRAIN — a verified fix silently regressed out of the deployed exe (2026-08-17).** A verified
   critical review found glbconv had TWO sources of truth that had each grown a fix the other lacked: ENCReload's

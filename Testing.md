@@ -2,10 +2,17 @@
 
 # Testing
 
-The plugin has a focused unit-test suite (**383 tests as of 2026-08-20**) over the **pure logic that can run outside the
-game** — the registry/parse/era layer, the reflection **compatibility report** (`GameBinding`), and the **in-game smoke
-harness's verdict** (`SmokeVerdict`). It is a deliberate, bounded suite, not a coverage target: it guards the functions
-where bugs have actually hidden, and stops there on purpose.
+HAF is verified in **three tiers**, each a machine, each at the level where its bug class actually lives:
+
+| Tier | Runs | Guards |
+|---|---|---|
+| **Unit tests** — **447 as of 2026-08-21** | `dotnet test`, the pre-push gate, CI | the pure logic: registry/parse/era, pack resolution + merge + tuning tables, pose math, dial config, the session-state rule, the smoke **verdict and classifiers** |
+| **Headless game checks** | `tools/check-catalog.sh` in the push gate; `tools/check-bindings.sh` on demand / after a game update | **two halves of one claim**: `check-catalog.sh` proves the catalog **covers the code** (every by-name literal at a reflection site is catalogued or allowlisted with a reason), `bindcheck` proves it **resolves** against the real DLLs; `typeprobe --find` / `--exact` locate a seam or a member's owner before a binding is written |
+| **In-game smoke test** — `[load]` automatic, `[full]` on the F8 button | every load (a few ms, once), and on request | the injecting half, read from the **engine**: bindings, registry, roles, assets, sounds, files, GPU budget, district tiles and textures, patched seams — and, on the button, every live pawn on *our* skeleton, pose-hook liveness, the sub-pawn walk vs a scene scan, the write-back self-test |
+
+The unit suite is a deliberate, bounded suite, not a coverage target: it guards the functions where bugs have actually
+hidden, and stops there on purpose. What it cannot reach — the ~18k lines that reflect into a running game — is not
+left to eyes: the smoke test reads the engine's own state, and its load tier needs no one to press anything.
 
 ```
 dotnet test Tests/HumankindAssetFramework.Tests.csproj -c Release
@@ -18,7 +25,7 @@ The fast guards used to be separate scripts you had to remember to run. They're 
 
 | Repo | the `check.sh` gate runs | ~time |
 |---|---|---|
-| **HumankindAssetFramework** (plugin) | `dotnet build` · `dotnet test` (383) · **docs guard** · registry schema parity | seconds |
+| **HumankindAssetFramework** (plugin) | `dotnet build` · `dotnet test` (447) · **docs guard** · **binding-catalog surface** · registry schema parity | seconds |
 | **ENCReload** (editor) | Roslyn editor compile-check · registry schema parity | ~30 s |
 
 ### The docs guard (`tools/check-docs.sh`)
@@ -53,6 +60,20 @@ run; see [Factory-Manual.md](Factory-Manual) §11). The
 gate earned its keep on day one: standing it up surfaced three latent schema drifts (a wrapper field the plugin read but
 the baker never wrote, two runtime-only keys, and a `float?`-cast the parity script mis-classified), all fixed to green.
 
+### The binding-catalog surface guard (`tools/check-catalog.sh`)
+
+`bindcheck` (below) validates every binding **in** the catalog, so its green light is a statement about the catalog —
+not about the code. On 2026-08-21 a review measured the difference and found **84 member names read by name at
+reflection call sites that were not catalogued**, several on functional paths behind silent catches
+(`FacingAngleOffset`, `IdleAudioEvent`, `CurrentTechnologicalEraIndex`, `BonesCount`) — the CHANGELOG had claimed full
+coverage on the strength of a *hand* sweep. This guard makes the claim mechanical: it extracts every string literal
+passed to a by-name reflection accessor, subtracts the catalog, subtracts an allowlist where **every entry states its
+reason** (Unity/BCL names; a handful of *tolerant probes* that try several names and cope with all absent), and fails
+on the rest. Pure source analysis, so it runs in the fast gate. Fault-injected on the day it was written: dropping
+`BonesCount` from the catalog, and adding a new uncatalogued site, were each caught by name.
+
+Together the two are the whole claim: **covers the code** (this) **and resolves against the game** (bindcheck).
+
 ## Headless binding drift check (`Tools/check-bindings.sh` — for game updates)
 
 A **different trigger** from the push gate: that guards HAF *code* changes; this guards *game* changes. After a Humankind
@@ -72,8 +93,9 @@ the same chain the runtime walks — since 2026-08-21; before that it fell back 
 false-positived 7 of 12 on a clean build. Verified both ways: `91/91` clean on the pinned build, and it correctly flags
 an injected fake binding — and, closing the catalog on 08-21, it caught five mis-attributions of mine before any launch
 (`importAngles` on the wrong type, a member that exists on no assembly, three that live on runtime subclasses the
-declared field type can't see). Its sibling **`tools/typeprobe`** (`dotnet typeprobe.dll <Managed> <Type>…`) dumps a
-game type's real field/property layout from the DLLs — it answered "why did `PawnFast` stay on reflection?"
+declared field type can't see). Its sibling **`tools/typeprobe`** (`dotnet typeprobe.dll <Managed> <Type>…`, or `--find <substring>` to list every
+type/method/field/event whose name contains it — how the end-of-loading seam `LoadingScreen.VisibilityChanged` was
+located for the load-tier smoke) dumps a game type's real field/property layout from the DLLs — it answered "why did `PawnFast` stay on reflection?"
 (`HideFactor` is a packed property) and "where do a squadron's pawns live?" (`PresentationAirPatrolController`)
 without a launch. It's the headless twin of
 the in-game report — same catalog, no game needed.
@@ -93,7 +115,11 @@ the in-game report — same catalog, no game needed.
 | `GameBinding.Validate` / `Cached` | `Patches/GameBinding.cs` | the startup **reflection compatibility report** — resolves the catalog (~124 type + member bindings across the load-bearing injection path) incl. the simple-name (`Type.Name`) fallback scan, and writes a diffable `haf_bindings_report.txt` every launch; a game-update rename is *reported* (one `[MISSING]` line, headless-checkable), not silently absorbed. The report is self-validating: an added binding that isn't a real game member shows `[MISSING]` on the known-good build. |
 | The four **live dials** | `Patches/DialConfig.cs` | `haf_rotortrim` / `haf_turnease` / `haf_hugterrain` / `haf_battleturn` — every known key, the shipped defaults (`lookahead` 3, `ease` 4, `cliff` 1 — not zero), the `air`→`hover` legacy alias, the **order-independent `hoverbank`→`bank` fallback**, the CSV name filters read *before* any numeric parse, CRLF, and one bad line never costing the rest of the file. Plus the reason the parse was extracted: every unrecognised line now yields a **named problem** (line number, the offending token, and the valid keys) instead of being silently dropped. See below. |
 | The **per-frame pose decisions** | `Patches/PoseMath.cs` | which clip a pawn plays and where in it — the thing the player actually sees. The **proximity-weighted state vote** (`PickState`) and why it is not a headcount or a nearest-pick; the representative coming from the *winning* side; the attack window (first match, not nearest) and its unclamped `repeats` passes; the after-move / pre-move one-shots and the **never-quite-1.0 clamp** that stops a held frame wrapping to the folded pose; the nearest-fire match; the deploy ramp; the recoil sweep. And the invariant a tidy-up would break: **the three match radii differ** (state 4u, fire 4u, deploy 3u). |
-| `SmokeVerdict` | `Patches/UniversalInject.SmokeTest.cs` | the **in-game smoke harness's** PASS/FAIL rule — PASS iff every catalogued binding resolved, zero injection errors, the registry loaded ≥1 model, the deep per-entry checks are clean, and the live **seam write-back self-test** did not FAIL (the boxed-struct chain every runtime offset uses — the combatZ died-in-the-box class, machine-caught since 2026-08-19); each fail reason surfaced; `repointed`-zero still passes but is NOTED (vacuous coverage announces itself), uninjected entries are named with a diagnosis, and the verdict is written to `haf_smoke_report.txt` next to the load/bindings reports. **Districts (2026-08-21):** live tiles are counted from whichever ledger owns the district (isolate `DistrictModel.tiles`, scoped `ScopedState.refreshPlbcs` — the `, N scoped` suffix), and **texture health** is judged from a pure `DistrictTexState` with `texErrors` read FIRST, because both apply paths give up after 3 exceptions by latching `texApplied=true`: gave-up → FAIL (named), applied → `N/M textured`, pending → NOTE, no atlas or no live tile → not judged |
+| `MergeModels` | `UniversalInjectPatch.cs` | the pack **merge policy**: first-loaded keeps an undeclared clash (conflict), a declared override replaces in place, and `disabled` is honoured on every path — a disabled declared override leaves the owner in place with a named note |
+| `PackTuning.Parse` | `Patches/UniversalInject.PackTuning.cs` | the three pack tuning tables (`unitScales` / `eraGrid` / `formationThresholds`) parsed from the **resolved** packs in mod order — a skipped pack contributes nothing, later-in-mod-order (not alphabetical) wins a row, and every cross-pack interaction is a named note |
+| **Thread-discipline rule** | `Patches/ThreadDiscipline.cs` | **a structural test**: every mutable field on `ModelEntry` must declare `[MainThread]` / `[Locked]` / `[Concurrent]`, `[Concurrent]` is machine-checked against the field's real type (both directions), the four Architecture §2 locked fields are pinned against silent demotion, and the inherited `Haf.Schema` half must stay free of mutable collections so "config is immutable" holds by construction. Replaces the memorised four-name table; found 17 of 23 mutable collections declaring nothing |
+| **Session-state rule** | `Patches/SessionState.cs` | **a structural test**: reflects over every static collection field in the plugin and fails unless each declares `[SessionScoped]` / `[SessionScoped(Manual=…)]` / `[ProcessLived(…)]`; plus the registry really clears only the registered fields of the asked scope (a fixture holder in the test assembly). This is the "every session-keyed static gets cleared on re-arm" invariant of Architecture.md §3 as code — the bug class behind the Oracle incident, the `_DRILL` pack-data bug and the tank-destroyer donor skin |
+| `SmokeVerdict` | `Patches/UniversalInject.SmokeTest.cs` | the **in-game smoke harness's** PASS/FAIL rule (injection errors = a per-session ledger of named sites, once each — `500 frames of one throwing model = 1 error, named`). **Live-pawn truth** (2026-08-21): `GatherLivePawnFacts` is pure over `(descId, skeletonId)` slots + entries + the clock — a live pawn on a foreign skeleton (rendering the donor), an entry with live pawns the pose hook hasn't touched in 5 s, and a sub-pawn the scene scan sees but the walk misses are each a named FAIL; the runtime side only collects the slots — PASS iff every catalogued binding resolved, zero injection errors, the registry loaded ≥1 model, the deep per-entry checks are clean, and the live **seam write-back self-test** did not FAIL (the boxed-struct chain every runtime offset uses — the combatZ died-in-the-box class, machine-caught since 2026-08-19); each fail reason surfaced; `repointed`-zero still passes but is NOTED (vacuous coverage announces itself), uninjected entries are named with a diagnosis, and the verdict is written to `haf_smoke_report.txt` next to the load/bindings reports. **Districts (2026-08-21):** live tiles are counted from whichever ledger owns the district (isolate `DistrictModel.tiles`, scoped `ScopedState.refreshPlbcs` — the `, N scoped` suffix), and **texture health** is judged from a pure `DistrictTexState` with `texErrors` read FIRST, because both apply paths give up after 3 exceptions by latching `texApplied=true`: gave-up → FAIL (named), applied → `N/M textured`, pending → NOTE, no atlas or no live tile → not judged |
 
 These map directly to the registry bugs this codebase has actually hit — the `ParseGuidCsv` sign bug, `LongestMatch`
 ambiguity, "wrapper-parse drops overrides", the substring pawn-match — so the suite is a **regression net, not
@@ -194,26 +220,47 @@ substitutes for the other, and a mutation drill is how you find out which one yo
 This boundary is intentional. Adding tests past it would be green ceremony that guards nothing real.
 
 - **The runtime/integration seam** — inject, pose, muzzle, audio, districts, formations. These reflect into Amplitude
-  types that only exist inside the running game process; they can't be loaded in a test host. Their correctness comes
-  from **fail-soft resilience** (per-entry try/catch, null-guards), the **rebuild → relaunch → verify-log** discipline,
-  the editor-side bake smoke/feature tests, and the **in-game smoke harness** — an F8-triggered runtime integration
-  check (`RunSmokeTest`) that asserts the plugin came up and injected cleanly and logs one PASS/FAIL line. That's the
-  *right* instrument for this half: a human loads a game, the harness does the checking. Its **verdict logic is pure
-  and unit-tested** (`SmokeVerdict`, above); only the genuinely untestable part — gathering the live numbers via
-  reflection — runs in-game.
+  types that only exist inside the running game process; they can't be loaded in a test host, and a fake object model
+  under the reflection accessors was considered and declined (reflection is not funnelled — ~1,450 sites — and a fake
+  encodes the very assumptions about the game that drills keep disproving; see Decisions.md). Their correctness comes
+  from **fail-soft resilience** (per-entry try/catch, null-guards), the editor-side bake smoke/feature tests, and the
+  **in-game smoke test**, which is the *right* instrument for this half because it reads the engine, not a model of it:
+  - the **load tier** runs by itself once per session, on the first frame after the loading screen hides
+    (`Amplitude.Mercury.LoadingScreen.VisibilityChanged`, `SmokeOnLoad = true`) — bindings, registry, clip roles,
+    assets, sounds, files on disk, GPU budget, district tiles + textures, patched seams. A few ms, at a moment the
+    player is already waiting; never per frame. Tagged `[load]`.
+  - the **full tier** is the F8 button — load + the **live-pawn checks**: every live pawn slot carrying one of our
+    descriptor ids sits on *our* skeleton (a unit rendering its donor is a named FAIL), the pose hook touched every
+    entry with live pawns within 5 s, the sub-pawn walk re-audited against a full scene scan, the ObjectSpace
+    write-back self-test. Needs pawns on the map and a few hook frames, hence not at load. Tagged `[full]`.
+  - both write the log, the F8 panel and `haf_smoke_report.txt`; the **verdict and every classifier are pure and
+    unit-tested** (`SmokeVerdict`, `GatherEntryFacts`, `GatherLivePawnFacts`, `UninjectedReason`, …) — only the
+    gathering of live numbers via reflection runs in-game. Each check was earned by a shipped bug class, and each
+    first in-game run has so far found a gate the check needed (retexture-only entries have no skeleton; the
+    skeleton check once fired on one, and so did the live-pawn check on its first run).
+  - the **rebuild → relaunch → read the log** drill is still the final word for *visual* truth (does the helicopter
+    follow the terrain) — the smoke proves the engine state, not what it looks like.
 - **`ParseGuidCsv`, `MakeGuid`, `EmitterName`** — build/consume Amplitude types via reflection, absent in the test host.
 - **`FindEntryForUnitDefinition`** — delegates to the already-tested `LongestMatch` + `CoreDesc`; testing it would mean
   exposing the `entries` global as a test seam for ~zero new coverage.
+- **Non-collection session statics** (`bool`/`int` latches like `registered`, `cachedEra`) — outside the
+  `SessionStateTests` rule, which covers every static *collection*; they stay on the hand-list in
+  `RearmModelRegistration`, and the registry cannot prove reset *order* either (Architecture.md §3).
 - **Trivia** (`StrList`, `SanitizeFile`, one-line accessors) — too trivial to regress meaningfully.
 
 ## Adding a test
 
 1. If the target is `private`, bump it to `internal` (never `public` just for tests) — `[InternalsVisibleTo]` handles
    the rest.
-2. Only test **pure** logic (string/JSON/data in → data out). If it reflects into Amplitude/Unity, it belongs to the
-   Phase-5 in-game seam, not here.
-3. Set `Plugin.Log` in the fixture if the code under test logs.
-4. Prefer tests that pin a **real invariant or a historic bug**, not line coverage.
+2. Only test **pure** logic (string/JSON/data in → data out). If it reflects into Amplitude/Unity, it belongs in the
+   in-game smoke test, not here — and the pattern there is the same: extract the *decision* into a pure function that
+   takes plain values (`GatherLivePawnFacts` takes `(descId, skeletonId)` slots, not pawns), test that, and keep the
+   reflection side to a thin collector.
+3. A new **smoke check** goes in the tier it can be true in: load tier if it needs only the loaded world, full tier if
+   it needs pawns on the map. Gate it on what the entry *authored* (a retexture-only entry has no skeleton) and give
+   it a unit test against `SmokeVerdict` before the first in-game run.
+4. Set `Plugin.Log` in the fixture if the code under test logs.
+5. Prefer tests that pin a **real invariant or a historic bug**, not line coverage.
 
 See also: `docs/Building.md` (build/run), `docs/Code-Map.md` (where the tested functions live),
 `docs/Framework-Review.md` (the dated changelog of what each test batch added).

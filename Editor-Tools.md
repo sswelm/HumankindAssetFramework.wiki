@@ -203,12 +203,21 @@ Press **F8** in a loaded game for HAF's runtime panel. It's trimmed to what a mo
   injection run without errors? The fastest *"why isn't my asset showing?"* check. For districts it reports live
   tiles on **both** render paths (`[1 tile(s) live, 1 scoped]`) and whether your albedo actually landed
   (`1/1 textured`; a give-up after 3 apply errors is a named FAIL, a not-yet-applied atlas a NOTE to re-run shortly).
+  Since 2026-08-21 it also reads **what the engine is rendering**, not just what the registry says: every live pawn
+  of yours must sit on *your* skeleton (`N live pawn(s) on our skeletons` — a unit wearing its donor's skin is a named
+  FAIL), the pose hook must have touched every entry with live pawns within 5 s (`[pose hook fresh]`), and the
+  sub-pawn walk that feeds engine audio + sub-pawn visuals is re-audited against a full scene scan on the spot
+  (`sub-pawn walk 6/6`; a miss names the sub-pawn). Nothing runs per frame.
+  **Two tiers:** the **load tier** runs by itself once per session, on the first frame after the loading screen
+  hides (`SmokeOnLoad = true`, the default — bindings, registry, roles, assets, sounds, files, GPU budget, district
+  tiles; a few ms at a moment you're already waiting), tagged `[load]` in the log, the F8 panel and
+  `haf_smoke_report.txt`. The **full tier** is the button, now labelled **Smoke Test (full — adds the live-pawn checks)**: load + the live-pawn checks, tagged `[full]`. The panel shows whichever ran last.
 - **GPU mesh buffer (live)** — per-layer vertex/index/mesh fill, so you can see whether your models fit the shared budget
   ([Vertex-Budget.md](Vertex-Budget)); **Shift+F8** also logs it.
 - **HAF per-frame cost** — what the plugin itself costs each frame, averaged over 5 s: total µs/frame and percent of the
   frame, the pose hook split into vanilla pawns and yours (ns per pawn-add), and the six most expensive internal
   buckets. The same line is written to the log once a minute as `[FrameCost]`. If a number here grows after you add
-  units or districts, the bucket names where. (`DistrictDebug = true` in the config adds ~40 ms/frame for the first
+  units or districts, the bucket names where. (`DistrictDebug = true` in the config's `[Debug]` section adds ~40 ms/frame for the first
   seconds of every load — a diagnostic, keep it off for play.)
 - **Dump Atlases** — dump a unit's atlas to paint (the Unit Retexture workflow; [Textures.md](Textures)).
 - **Game Sound Lab** — **Audio Trace** (live Wwise event trace), **Dump Sound Catalog** (list every event name), and
@@ -220,9 +229,15 @@ Press **F8** in a loaded game for HAF's runtime panel. It's trimmed to what a mo
 
 One window is the whole in-editor test suite (it replaced seven bare menu items on 2026-08-20). Every bake
 integration test is a row with a plain-language explanation of what it tests and what it costs, a checkbox, and
-Quick/Everything presets; one Run button executes the selection with live per-row PASS/FAIL (failures unfold their
-detail), and each run writes a durable report to `Logs/haf_bake_tests_report.txt`. All tests are non-destructive
-(throwaway resource names — your assets and registry are untouched). The rows:
+Quick/Everything presets; one Run button executes the selection and each run writes a durable report to
+`Logs/haf_bake_tests_report.txt`, with per-row PASS/FAIL in the window (failures unfold their detail). All tests are
+non-destructive (throwaway resource names — your assets and registry are untouched).
+
+**Fire and forget** (since 2026-08-22): a run finishes on its own — alt-tab away, minimise Unity, walk off. It used to
+be driven by editor ticks, which Unity stops delivering when its window loses OS focus, so a 28-minute suite silently
+stalled the moment you looked at something else. The run is now one synchronous pass behind a cancellable progress
+bar, and the report is **rewritten after every test**, so even a cancelled or interrupted run leaves a record of
+everything that finished. The rows:
 
 - **Smoke** (one per bake path / ALL models) — re-bakes models and asserts the output assets exist and aren't stubs.
 - **Features** (synthetic / Blender + animated) — bakes fixtures toggling one baker option at a time and asserts a
