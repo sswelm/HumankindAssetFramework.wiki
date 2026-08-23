@@ -12,6 +12,48 @@ Dates are first-verified-in-game. Many entries pre-date the dating convention an
 
 ## Infrastructure
 
+- **THE SENTINEL THAT COULD NEVER BE REACHED (2026-08-23).** `bool loaded = true; try { loaded =
+  Convert.ToBoolean(GetMember(unit, "IsLoaded")); } catch { }` reads as *"true unless the game says otherwise"*
+  and means *"**false** whenever the member is missing"*. `GetMember` swallows its own exception and returns null
+  for a renamed member, and `Convert.ToBoolean(null)` is `false` — **it does not throw** — so the catch never runs
+  and the initializer beside it is dead code. Two live sites then did `if (!loaded) continue;`: on a game rename
+  the post-load respawn pass and the vanilla re-scale would each have stopped running, silently and for good.
+  A second variant was worse than merely dead. `catch { continue; }` means *"cannot read it, leave the thing
+  alone"* — and in the muzzle loop an unreadable `SkeletonBoneIndex` became `0`, which is a **valid** index, so
+  the slot fell through to the donor-junk branch and had its angle stomped: precisely the bone-stomping that loop
+  exists to prevent.
+  Fixed the way [Decisions](Decisions) already prescribes and `Plugin.ParseFloat` already demonstrates —
+  **the fallback is a RETURN VALUE, never a variable the call can overwrite** — as `MemberBool/Float/Int/Long/UInt`
+  plus a `TryMember*` pair for the sites that must be able to see *absence*. Note what this is not: it does not
+  replace the `GameBinding` catalog, which is what makes a rename LOUD at startup. It stops a call site from
+  advertising a local defence it never had, so the two stop being confused for one another.
+  **The gate found what the review did not.** `tools/check-member-shape.sh` was drilled on arrival, and the drill
+  earned its keep twice over: the first version caught the `catch { continue; }` form but **missed the headline
+  dead-initializer form** — the regex could not cross the `;` inside `GetMember(…);` — so a gate that looked clean
+  was blind to the case it was written for. Corrected, it then flagged **ten more sites the hand review had
+  missed**, every one a two-line declaration no single-line grep could see, including the exact
+  `int prof = -1; … AnimationCapabilityProfile` site the review had quoted as the example. It also produced one
+  **false positive** — `Convert.ToInt32(GetMember(o, "Count") ?? -1)`, where `??` supplies the fallback *before*
+  the convert and the sentinel genuinely is reachable — excluded by name, because a gate that cries wolf on
+  correct code is one people learn to pass with `--no-verify`. 7 tests (`MemberReadTests`), including an oracle
+  pinning `Convert.ToBoolean(null) == false`; drilled by restoring the old semantics inside the helper, which
+  turns 4 of them red.
+  **And then the gate was too narrow again, in the same way, and hid two more live bugs.** Its pattern matched
+  `x = Convert.To…(GetMember(…))` but not `x = SomeCall(Convert.To…(GetMember(…)))` — one wrapping call, which is
+  exactly the shape of the two worst sites in the family:
+  `baseCat = CategoryFromProfile(Convert.ToInt32(GetMember(…, "AnimationCapabilityProfile")))` in the class scan,
+  and its twin on the addon hook. Absent member → `0` → and **`CategoryFromProfile(0)` is `CatHuman`**. A renamed
+  `AnimationCapabilityProfile` would therefore have registered *every* descriptor as human and applied human turn
+  rates to ships, planes and vehicles — while `CategoryFromProfile`'s own `prof >= 0 ? CatHuman : -1` branch, and
+  the `adProfCat >= 0` guards at both call sites, all say plainly that **-1 was meant to be reachable**. Through
+  that read it never could be. A third site alongside them (`int adId = Convert.ToInt32(GetMember(addon,
+  "PawnDefinitionId"))`, guarded by `if (adId >= 0)`) had no sentinel at all and would have registered under
+  descriptor 0 — a different unit. All three now read through `MemberInt(…, -1)`.
+  The lesson is the one this repo keeps relearning and had already written down: **a guard's "all clear" is only
+  as wide as its regex.** Twice in one sitting this gate reported a clean tree while blind to the shape it was
+  written for — first the two-line declaration, then the wrapping call. Each time the fix came from planting the
+  shape and watching, never from reading the regex and believing it.
+
 - **THREE FEATURES THAT LOOKED HEALTHY AND WERE NEVER RUNNING (2026-08-23).** The Community folder — Humankind's
   mod folder — was `const string @"C:\GameData\Humankind\Community"`, copied into three files: the District
   Factory's health check, Ship Status, and `HafCli.CleanExport`. That is one machine's junctioned layout, and
