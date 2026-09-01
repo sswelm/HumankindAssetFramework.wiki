@@ -101,7 +101,8 @@ pack, texture, animation, district, sound, binding, and performance failures to 
 
 ## 5. Go deeper
 
-- **Animate it** — [Animated-Models.md](Animated-Models) · [Donor-Clip-Flight.md](Donor-Clip-Flight) ·
+- **Animate a static vehicle/helicopter** — [Vehicle-Lab-Quickstart.md](Vehicle-Lab-Quickstart)
+- **Import an existing rig or go deeper** — [Animated-Models.md](Animated-Models) · [Donor-Clip-Flight.md](Donor-Clip-Flight) ·
   [Turn-Ease.md](Turn-Ease)
 - **Texture / reskin** — [Textures.md](Textures)
 - **Other injection axes** — [districts](District-Visuals) · [pawn props](Pawn-Props) ·
