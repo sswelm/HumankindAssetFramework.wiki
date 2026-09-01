@@ -1,55 +1,58 @@
 ### HAF Wiki
+
 - [Home](Home)
 - [Overview](Overview)
 - [Changelog](Changelog)
 
 **Get started**
-- [Getting-Started](Getting-Started)
+
+- [Getting Started](Getting-Started)
+- [Installation](Installation)
+- [Troubleshooting](Troubleshooting)
+- [Mod Editor version.xml Recovery](Mod-Editor-Version-XML-Recovery)
 - [Building](Building)
 - [Backup](Backup)
 
-**Author content**
-- [Editor-Tools](Editor-Tools)
-- [Factory-Manual](Factory-Manual)
-- [Ship-Status](Ship-Status)
+**Author models and behavior**
+
+- [Editor Tools](Editor-Tools)
+- [Factory Manual](Factory-Manual)
+- [Animated Models](Animated-Models)
+- [Animation Pitfalls](Animation-Pitfalls)
 - [Textures](Textures)
-- [Game-Sound-Lab](Game-Sound-Lab)
-
-**Animation** *(in reading order)*
-- [Animated-Models](Animated-Models)
-- [Animation-Pitfalls](Animation-Pitfalls)
-- [Donor-Clip-Flight](Donor-Clip-Flight)
-- [Turn-Ease](Turn-Ease)
-
-**Injection axes**
-- [District-Visuals](District-Visuals)
-- [District-Dedicated-Visual](District-Dedicated-Visual)
-- [Wonder-Spike](Wonder-Spike)
-- [Pawn-Props](Pawn-Props)
-- [Projectiles](Projectiles)
+- [Unit Size](Unit-Size)
+- [Unit Combat Behavior](Unit-Combat-Behavior)
 - [Formations](Formations)
-- [Unit-Size](Unit-Size)
+- [Pawn Props](Pawn-Props)
+- [Projectiles](Projectiles)
+- [Game Sound Lab](Game-Sound-Lab)
+- [Firing on Attack](Firing-On-Attack)
+- [Turn Ease](Turn-Ease)
+- [Facing Persistence](Facing-Persistence)
+- [Donor Clip Flight](Donor-Clip-Flight)
 
-**Ship a pack**
+**Districts and wonders**
+
+- [District Visuals](District-Visuals)
+- [District Dedicated Visual](District-Dedicated-Visual)
+- [Wonder Spike](Wonder-Spike)
+
+**Ship and operate**
+
 - [Multi-Mod](Multi-Mod)
-
-**Internals**
-- [Performance](Performance)
-- [Architecture](Architecture)
-- [Code-Map](Code-Map)
-- [Shared-Schema](Shared-Schema)
-- [Animated-Runtime](Animated-Runtime)
-- [Unit-Combat-Behavior](Unit-Combat-Behavior)
-- [Firing-On-Attack](Firing-On-Attack)
-- [Facing-Persistence](Facing-Persistence)
-- [Vertex-Budget](Vertex-Budget)
+- [Ship Status](Ship-Status)
+- [Headless CLI](Headless-CLI)
 - [Capabilities](Capabilities)
-- [Headless-CLI](Headless-CLI)
+- [Performance](Performance)
+- [Vertex Budget](Vertex-Budget)
 
-**Project & process**
-- [Decisions](Decisions)
+**Internals and project**
+
+- [Architecture](Architecture)
+- [Code Map](Code-Map)
+- [Shared Schema](Shared-Schema)
+- [Animated Runtime](Animated-Runtime)
 - [Testing](Testing)
-- [Framework-Review](Framework-Review)
-- [Review-Backlog](Review-Backlog)
-
-**📁 Archived notes** — older design notes, frozen; in the repo under `docs/notes/`
+- [Decisions](Decisions)
+- [Framework Review](Framework-Review)
+- [Review Backlog](Review-Backlog)

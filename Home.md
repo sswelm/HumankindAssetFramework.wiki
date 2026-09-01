@@ -18,6 +18,7 @@ This page is the map of the docs themselves.
 | I want to… | Go to |
 |---|---|
 | **Put my first model on a unit** | [**Getting-Started.md**](Getting-Started) — the ordered path, bake → build → launch |
+| **Diagnose something that is broken** | [**Troubleshooting.md**](Troubleshooting) — start from the symptom and follow the evidence to its owning guide |
 | **Look up a Factory field, or fix a bad bake** | [Factory-Manual.md](Factory-Manual) — the main guide, every field + troubleshooting |
 | **Find the right authoring window** | [Editor-Tools.md](Editor-Tools) — every window under `Tools ▸ HAF`, and what each one writes |
 | **Make my model move** | [Animated-Models.md](Animated-Models) — can HAF import *your* rig? |
@@ -33,7 +34,10 @@ This page is the map of the docs themselves.
 ## The pages
 
 ### Get started
+- [**Installation.md**](Installation) — install BepInEx, the runtime plugin, and the Unity authoring package; verify each layer.
 - [**Getting-Started.md**](Getting-Started) — **new here? start here.** Nothing → a custom unit on the map, each step linked to its deep doc.
+- [**Troubleshooting.md**](Troubleshooting) — **something failed? start with the symptom.** Evidence order and direct routes to each maintained failure catalog.
+- [**Mod-Editor-Version-XML-Recovery.md**](Mod-Editor-Version-XML-Recovery) — repair the Mod Editor's `XML document (2, 10)` Application Version failure without changing Unity versions.
 - [**Building.md**](Building) — build the plugin; the Blender dependency.
 - [**Backup.md**](Backup) — the four-layer safety net for the un-versioned working set: manual versions, daily auto-versions, an undoable delete guard, offsite zips.
 
@@ -102,7 +106,7 @@ something in that list needed them.
 
 ## 📁 Archived notes
 
-Older design notes and investigations live in [`docs/notes/`]() — frozen, not maintained, not instructions; each opens by
+Older design notes and investigations live in [`docs/notes/`](https://github.com/sswelm/HumankindAssetFramework/tree/master/docs/notes) — frozen, not maintained, not instructions; each opens by
 naming the page that replaced it. They are kept for the reasoning, not for reading first.
 
 ---
@@ -112,4 +116,4 @@ naming the page that replaced it. They are kept for the reasoning, not for readi
 auth, fully crawlable), or the browsable site at <https://sswelm.github.io/HumankindAssetFramework/>.
 
 **Project history** — the dated milestone log (what was proven when, and the war stories behind it) is the
-[CHANGELOG](Changelog).
+[CHANGELOG](https://github.com/sswelm/HumankindAssetFramework/blob/master/CHANGELOG.md).
