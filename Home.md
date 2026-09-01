@@ -19,6 +19,7 @@ This page is the map of the docs themselves.
 |---|---|
 | **Put my first model on a unit** | [**Getting-Started.md**](Getting-Started) — the ordered path, bake → build → launch |
 | **Diagnose something that is broken** | [**Troubleshooting.md**](Troubleshooting) — start from the symptom and follow the evidence to its owning guide |
+| **Know whether to Save, Bake, Build, or Relaunch** | [Authoring-State-and-Deployment.md](Authoring-State-and-Deployment) — the change-to-action matrix and source/artifact map |
 | **Look up a Factory field, or fix a bad bake** | [Factory-Manual.md](Factory-Manual) — the main guide, every field + troubleshooting |
 | **Find the right authoring window** | [Editor-Tools.md](Editor-Tools) — every window under `Tools ▸ HAF`, and what each one writes |
 | **Animate a static vehicle or helicopter** | [Vehicle-Lab-Quickstart.md](Vehicle-Lab-Quickstart) — raw model → generated rig → animated bake → game |
@@ -38,9 +39,10 @@ This page is the map of the docs themselves.
 - [**Installation.md**](Installation) — install BepInEx, the runtime plugin, and the Unity authoring package; verify each layer.
 - [**Getting-Started.md**](Getting-Started) — **new here? start here.** Nothing → a custom unit on the map, each step linked to its deep doc.
 - [**Troubleshooting.md**](Troubleshooting) — **something failed? start with the symptom.** Evidence order and direct routes to each maintained failure catalog.
+- [**Authoring-State-and-Deployment.md**](Authoring-State-and-Deployment) — what each stage writes, which changes need Save/Bake/Build/Relaunch, and which copy is authoritative.
 - [**Mod-Editor-Version-XML-Recovery.md**](Mod-Editor-Version-XML-Recovery) — repair the Mod Editor's `XML document (2, 10)` Application Version failure without changing Unity versions.
 - [**Building.md**](Building) — build the plugin; the Blender dependency.
-- [**Backup.md**](Backup) — the four-layer safety net for the un-versioned working set: manual versions, daily auto-versions, an undoable delete guard, offsite zips.
+- [**Backup.md**](Backup) — five complementary protections for uncommitted, irreplaceable, generated, and deployed working data.
 
 ### Author content
 - [**Editor-Tools.md**](Editor-Tools) — the **editor reference**: every window under `Tools ▸ HAF`, its menu path, and which registry it writes. *Start here to find the right tool.*
