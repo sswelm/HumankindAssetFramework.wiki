@@ -1411,6 +1411,79 @@ could not see it: a written zero keeps the sign of the one it replaces); a dropp
 weights, a sampler without keys, a mesh on a bone node, a twice-listed joint, and what BlenderReduce declines - none
 in the registry. Stages 2 to 4 are not compared yet, and the PASS line says so.
 
+Step (c), stage 2 in C# (2026-10-12): `BlenderRigAnim.RunStage2` continues on the scene stage 1 left - the bone-parent ->
+skin bind (the governing bone up the parent chain, staticParts by lowered object and material names, the rest-world pin,
+the full-weight vertex group on the governing bone or the root bone when the armature has no bone of that name, the
+Armature modifier when none is there) and the wrapper flatten (every MESH and ARMATURE under an EMPTY unparented with
+its world kept, every EMPTY removed) - and `riganim.exe --stages 2` compares stage 2's rows as stage 1's; a `LEFT:` job
+may be declined at either stage, its earlier stage compared all the same. Blender's rules read for it: `matrix_world = m`
+is BKE_object_apply_mat4 (the parent's matrix times the identity parentinv, Eigen's inverse of that times m,
+mat4_to_loc_rot_size, mat3_normalized_to_quat times the inverse of the identity delta quaternion) and it writes the
+PROPERTIES only - the object's matrix_world stays the last evaluation's until the next `view_layer.update()`, so the
+flattened objects' rows of this stage still show the old matrix (Dirty in the model; stage 3's first update will use
+the recomposed one); `parent =`, `parent_type =`, `parent_bone =` each reset parentinv to the identity; the update
+after the bind re-evaluates what is tagged and what depends on it - the armature's pose (REST: pose_mat = arm_mat) and
+everything hung from its bones, the re-homed meshes and their descendants - and what nothing tags keeps its matrix.
+Measured: every dumped recipe and 25 fixtures (14 new, `fx_s2_*`; 22 equal row for row at both stages and 3 left by name),
+among them the chain fixture's three nested hung meshes with rotations and scales (bit-exact recomposition), the second
+armature hung from the first one's bone (its skinned mesh bound through it,
+its 'Arm' group REPLACED to 1.0 from 0.3, the root-bone fallback for 'Other', a same-named bone bound to the first
+armature's), the wrapper with an odd scale and rotation over a hung mesh and three empties, nine static meshes (the
+log's ellipsis), the armature itself a dropped mesh's child (re-rooted by the bind's update before the pin). Thirteen
+defects planted in RunStage2 were each caught (the pin taken in the pose instead of at rest, no decomposition, a
+duplicate group entry instead of REPLACE, the modifier overwritten, the static list unsorted, the governing bone read on
+the mesh only, the flatten evaluating the world, the orphan kept, no root fallback, the empties kept, staticParts
+ignored, a bound mesh's descendants left stale, the pin against the armature's stale matrix) - three of them invisible
+until a fixture had the shape (a weight other than 1.0 on an existing group, a static child under a bound mesh, the
+orphaned armature), each added - and ten `S2_*` tampers (one changed value per row kind of stage 2) are refused. Found on the way: a dropped mesh's child keeps its matrix_world ONLY until the next depsgraph
+update - the bind's update makes it a root at its own transform (`fx_s2_junk_hung`; the junk fixture of stage 1 never
+evaluates the scene before stage 4, hence "the same at stages 1 to 3"); the importer leaves an animated skinned mesh
+node as an EMPTY, which the flatten removes; the dump tells one action's fcurves apart by data path alone, so two
+armatures with an animated bone of one name make an inconsistent dump (the FC identity carries no slot) - the fixture
+animates the second armature's root instead. Not modelled, named: a bone-hung mesh whose datablock another object shares
+(one vertex-group list and weight layer for two objects; `LEFT:fx_s2_shared_hung`). Review of PR #164 added
+`fx_s2_unicode_static`: Python `str.lower()` expands U+0130 and applies final-sigma casing, which .NET invariant
+lowercase did not; before the fix the C# model bound two meshes Blender kept weightless. The C# matcher now follows
+those rules. Supplementary-script casing remains a named Blender fallback (`LEFT:fx_s2_supplementary_static`). Stages 3
+and 4 are not compared yet, and the PASS line says so. The review also corrected the diagnostic census for an EMPTY that
+wrapped nothing: it now counts wrapper parents before unparenting their children.
+
+Step (d1), stage 3 in C# - the clip path (2026-10-13): `BlenderRigAnim.RunStage3` continues on the scene stage 2 left:
+the clip resolution (a named action, or a slice sampled frame by frame into a new action: the source assigned with its
+FIRST slot, every frame of the span evaluated and every pose bone's `matrix_basis.decompose()` taken, then location and
+rotation keyed with `keyframe_insert` frame by frame, the held-stance nudge on a single-frame slice, the pose restored),
+the action prune (the objects holding a pruned action lose it), the bone filter and its exit, legacy keepTranslations
+(the role floors, the poison gate, the kept paths), the location strip, the delta-rebase and x100 amplify (not under
+the V2 marker), and the scene range as Python rounds the action's. The rest fold and rebake (every conversion recipe
+with a location key on a pose bone of its primary) and the bone cap (over 240 bones) are step (d2)'s: the model DEFERS
+such a job by name, the drill counts it apart (`deferred` in the STAGES line, `$n_s3def` in the script), and its stages
+1 and 2 are compared all the same. Blender's rules read for it: `assign_action` hands the armature the action's first
+slot whichever object it was made for (the multi-slot trap: the bones play statues and the armature object takes that
+object's curves); `frame_set` evaluates every object's active slot (LINEAR and CONSTANT segments as the importer made
+them, `BLI_easing_linear_ease`; the stashed NLA tracks are muted) and the active depsgraph writes the values back to the
+original properties; `Matrix.decompose()` is `mat4_to_loc_rot_size` and `mat3_normalized_to_quat_fast` (no checks);
+`keyframe_insert` makes a path's curves in channel order at the first insert and MOVES a key already on the frame by
+the difference; `bpy.data.actions` keeps its name order on an insert; `Action.frame_range` is the first and the last key
+over every slot's curves, (0, 0) without one. Measured: both legacy registry recipes equal at stage 3 (ReconDrone's
+bone filter keeping 140 of 810 curves; UniversalTanks' 105 kept translation paths, the amplify over its attack and move
+slices, 301,434 keys), the 21 conversion recipes deferred at the fold with stages 1 and 2 equal; 20 new fixtures (`fx_s3_*`: slices plain, reversed with a step, single-frame with the nudge - the three on the conversion path deferred at the fold as Blender's own log shows the rebake there; slices on the legacy path over LINEAR and CONSTANT keys, one landing on its end frame, one held; four roles sharing slices and the primary; the three exits; the bone filter keeping, matching nothing, and over the armature's own curves; legacy keepTranslations kept with the rebase and amplify, nothing kept, under the V2 marker without the amplify; the multi-slot trap; an animated mesh under a slice; keys off the frame grid) - all 45 fixture jobs: 38 equal at every compared stage (5,543 rows), 3 left by name, 4 deferred.
+Twelve defects planted in RunStage3 were each caught (the armature given its own slot instead of the first, a slice not landing on its end frame, no held-stance nudge, LINEAR keys sampled as Bezier, a pruned action left on its objects, the filter keeping object-level curves, the range truncated instead of rounded, every location curve stripped, the amplify without the rebase, the role floors swapped, a new action appended unsorted, no object evaluation at a frame) - three of them invisible until a fixture had the shape (a kept slide starting off zero, a move-role bone under its floor, a whole-action role clip), each added - and eight `S3_*` tampers (one changed value per row kind of stage 3, on the first dumped job the model compares there) are refused. Found on the way: `BlenderFCurve.Evaluate` evaluated every segment as Bezier - the importer's LINEAR and
+CONSTANT keys sampled between frames were wrong until the segment follows the key's interpolation (the deploy drill
+never saw it: `keyframe_insert` keys are Bezier). Not fixtured, named: the poison gate's NaN rejection (no glTF
+fixture carries a NaN key), Unicode digits in a slice spec (Python's `\d`). A script finding the fixtures made plain:
+the legacy keepTranslations floor table is keyed by the role clip's SOURCE name, so a SLICED attack or move clip
+(`<source>_<role>_...`) never matches it and keeps nothing (`fx_s3_keept_kept`) - recorded in the backlog. Stage 4 is not compared yet, and the PASS
+line says so.
+
+Review of PR #165 (2026-10-13): nine additional stage 3 fixture jobs cover repeated role assignments (last value,
+first insertion position), quoted and backslash bone names (both the raw prefix's exit and the escaped prefix's match),
+out-of-range primary and role slices (each returns the named Blender fallback), and long role tags whose synthesized
+action names collide after Blender's 255-byte UTF-8 truncation. Against the original model, eight jobs failed and the
+primary-frame fallback control passed; after the fixes, seven jobs match Blender row for row through stage 3 (including
+the two script exits), and both frame-limit jobs match stages 1 and 2 before returning the named fallback. These jobs
+are part of `riganim_fixtures.py` and run in the normal rig_anim drill, bringing its fixture total to 54. The model still
+reproduces the script's literal escaped-path bone filtering; this review does not change `rig_anim.py`'s behavior.
+
 Review of PR #148: the sanitizer now prints the number of escaped path keys, as the script does, when quoted bone
 names share a prefix (one garbage key can remove curves from two bones). Confirmed with the real sanitizer in Blender.
 `ExportDrillTests` run the actual comparator and pin its completion envelope: exactly one matching final `DONE`, one

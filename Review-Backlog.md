@@ -276,6 +276,42 @@ the importer's bone turn quaternions are products with the identity, so a key's 
 a dropped mesh's children keep their matrix_world. Next: (c) stage 2 - the bone-parent -> skin conversion and the
 wrapper flatten (zero registry recipes: fixtures first; fx_multi's Hung and fx_wrapped reach the code), continuing
 from `BlenderRigAnim.Stage1`'s scene state; localNodeAnim stays LEFT by name.
+(c) stage 2 DONE 2026-10-12: `BlenderRigAnim.RunStage2` + `riganim.exe --stages 2` - the bone-parent -> skin bind (the
+governing bone up the chain, staticParts, the rest-world pin through Blender's matrix_world assignment arithmetic, the
+vertex group and modifier, the re-evaluation) and the wrapper flatten; every dumped recipe and 25 fixtures (14 new;
+22 equal at both stages, 3 named left) checked; 13 planted defects and 10 value tampers caught (`docs/Testing.md`). Found:
+a dropped mesh's child
+keeps its matrix_world only until the next depsgraph update; the matrix_world setter writes the properties only (the
+flattened objects' matrices are stale until stage 3's first update - `SceneObject.Dirty`); the dump's FC identity has no
+slot (two armatures with an animated bone of one name are an inconsistent dump). Left by name: two hung objects sharing
+one mesh datablock and staticParts names in supplementary Unicode scripts. Review of PR #164: Python lowercases U+0130
+to `i` plus combining dot and contextual Greek sigma to final sigma; both now match in C#, with a Blender fixture.
+Next: (d) stage 3 - the bone cap, the clip resolution and slicing, the action prune, the bone filter, the rest fold and
+rebake, the translation strip, the frame range (frame_set evaluations: the Dirty objects'
+first re-evaluation among them).
+(d1) stage 3, the clip path, DONE 2026-10-13: `BlenderRigAnim.RunStage3` + `riganim.exe --stages 3` - the clip
+resolution and slicing (frame-by-frame evaluation, decompose, keyframe_insert, the held-stance nudge), the prune, the
+bone filter, legacy keepTranslations, the strip, the amplify, the frame range; both legacy recipes equal at stage 3,
+the 21 conversion recipes DEFERRED by name at the rest fold (stages 1 and 2 equal); 20 new fixtures (45 jobs: 38 equal, 3 left, 4 deferred); 12 planted defects and 8 value tampers caught
+(`docs/Testing.md`). Found: the curve evaluator took every segment as Bezier (LINEAR/CONSTANT now follow the key).
+Review of PR #165 (2026-10-13): stage 3 now preserves Python's repeated-role overwrite and insertion order,
+filters the escaped RNA bone path as the script does, returns immediately on a slice's named fallback (primary or
+role), and allocates slice action names through Blender's ID name map. Nine new fixture jobs cover these cases;
+eight refused the original model, all pass after the fixes (seven equal through stage 3, two named frame-limit
+fallbacks after equal stages 1 and 2).
+Next: (d2) the rest fold and rebake - the armature modifier applied as Blender's linear deform (chan_mat = pose_mat
+times Eigen's inverse of arm_mat, `armature_deform.cc`'s float32 mixer, the target/armature matrices), the pose applied
+as the new rest (`applyarmature_set_edit_position`: head, tail, `mat3_vec_to_roll` through `invert_m3_m3`,
+`mat3_to_quat` and `quat_split_swing_and_twist`, then the edit-bone round trip the armature port already has), the
+visual rebake (mathutils' adjugate inverse and double-dot matmul, `to_quaternion` = `mat4_to_quat`), the residual check
+with its `%.6f`, and the bone cap (the same round trip); the Blender sources are fetched under the scratch folder's
+`s3/src`.
+- **A sliced attack/move role clip never keeps its translations** — OPEN (2026-10-13, found by the stage 3 fixtures).
+  `rig_anim.py`'s legacy keepTranslations keys its role floor table by the clip's SOURCE name (`cn.split('[')[0]`), but a
+  sliced role clip is the action `<source>_<role>_<f0>_<f1>_<step>`, which matches neither key, so `_keep_acts` is
+  empty and the script logs "no attack/move-role clip found" (`fx_s3_keept_kept`, Blender's own run). Only whole-action
+  role clips keep slides on the legacy path. Registry impact: UniversalTanks' attack and move roles are whole actions
+  (105 paths kept); no legacy recipe slices a role clip today. The C# model reproduces the behaviour as it is.
 
 - **Blender-exact vertex positions for skinned parts** — OPEN (2026-10-02, found by 3c). Blender's importer skins a
   rigged mesh into its bind pose in numpy float32: per joint, (bind matrix) @ (inverse bind matrix), where the bind
