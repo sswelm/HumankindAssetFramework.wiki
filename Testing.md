@@ -358,8 +358,12 @@ hits the named shared bone-hung mesh limit; later stages/export are not claimed)
 Review regressions require a fresh nonempty FBX oracle GLB, retain nonzero Blender exit codes, and cover record/replay
 with external FBX image dependencies (including a previously missing recursive basename match). Named-left probe files
 and recipe jobs are removed before conversion; absent conversion mappings fail explicitly. A recipe-specific LEFT is
-not compared against primary-only rows. The vehicle stage drill follows production's pre-import argument failures,
-with a skinned FBX early-failure fixture that must be compared as a failure of arguments rather than left by the reader.
+not compared against primary-only rows. The vehicle stage drill follows production's pre-import argument failures
+(`int(inf)` of a flag-fold count), and carries a skinned FBX fixture under the frames-argument failure
+(`DIES:1:fx_d_fbx_before_import`): the reader leaves a skinned, animated vehicle `.fbx` by name and Blender, importing
+it, dies at `int(argv[7])` AFTER its import - production does the same - so its verdict is the named leave with the death
+recorded, not an argument failure compared before the import (the review's wording, corrected 2026-11-02 after reading the
+drill's own verdict row).
 
 **Since 2026-10-11 the drills run concurrently, and since 2026-10-29 the source guards run on a lane beside them.**
 The drills are independent (each works in its own temp directory and builds its own exe), so `check.sh` starts them
@@ -734,6 +738,20 @@ for the editor itself is the Bake Tests row *Does the in-process model prep matc
 (`BlenderPrepHeadlessTest`): every static registry entry that reduces is prepared in process AND by Blender, the
 converter runs on both at the entry's grid, and its output folders must be equal byte for byte; an entry left to
 Blender is a SKIP that says why. It needs Blender and is not in the push gate. `FULL=1` (293 runs on 99 files, 74 of them strip runs): 163 written and read by the converter as it reads Blender's - 43 of them stripped -, 106 left to Blender by name, 21 known prep failures (18 strips that leave no mesh), the canoe's 3. The drill's two sides now run as six processes each (`PREP_JOBS`; `tools/prep-drill/merge_shards.py` adds their rows up, and a shard that did not finish is a FAIL): the gate sample in 43 s where it took minutes, that FULL run in 27 minutes.
+The district's draw-time frame has its own row since 2026-11-02, *Does the district draw the baker's frame upright?*
+(`DistrictFrameHeadlessTest`, on by default, in the Quick preset): the static Factory has baked every model in the baker's
+Z-up frame since 2026-09-12, the game draws a district FxMesh by the import angles the asset carries, and the District
+Factory writes `DistrictBaker.DrawAngles` into it (the registry's legacy import angles, then the frame stood up, then
+Facing). The row bakes an eight-vertex box authored in the baker's frame through the real `BakeFxMesh` with those
+angles, reads the FxMesh back and measures the box under the asset's own angles, as the game draws it: standing on its
+footprint, floor on the tile, centred; Facing 90 turns it; a legacy roll about the baker's up turns it too. Three additional
+composition cases check an asymmetric part and its golden-angle copy under different base/part facings and legacy angles:
+every drawn vertex, normal and tangent must use the upright frame, with the part grounded and placed at its own offset.
+These failed before the review fix because composition still interpreted part vertices as Y-up. Before the
+row and the fix it guards, the window wrote Facing and the legacy angles alone and took the Factory's mesh as Y-up, so
+every district baked after the frame unified drew on its side (the breeder reactor's first bake since August, on the
+day of the fix). SKIP in a project without the SDK's `FxMesh` type.
+
 The deploy port has the same pair since 2026-10-13. The Bake Tests row *Does the in-process deploy conversion match
 Blender's?* (`BlenderDeployHeadlessTest`, on by default): every registry entry with `deployConvert` on — today the
 T-62, the >127-bone pair-merge path the push gate's sample never reaches — is converted in process AND by
@@ -1756,8 +1774,19 @@ update - the bind's update makes it a root at its own transform (`fx_s2_junk_hun
 evaluates the scene before stage 4, hence "the same at stages 1 to 3"); the importer leaves an animated skinned mesh
 node as an EMPTY, which the flatten removes; the dump tells one action's fcurves apart by data path alone, so two
 armatures with an animated bone of one name make an inconsistent dump (the FC identity carries no slot) - the fixture
-animates the second armature's root instead. Not modelled, named: a bone-hung mesh whose datablock another object shares
-(one vertex-group list and weight layer for two objects; `LEFT:fx_s2_shared_hung`). Review of PR #164 added
+animates the second armature's root instead. A bone-hung mesh whose datablock another object shares (one vertex-group
+list and weight layer for every object of it; `LEFT:fx_s2_shared_hung` until 2026-11-02) is modelled since 2026-11-02,
+when the light assault mech's `.fbx` hit it at stage 2 (step 6f): the model holds one `MeshData` per object, its view of
+the datablock, and mirrors the datablock's groups and weights to every sharer after each bind - the only mesh edit
+before stage 3's fold copies a multi-user datablock - so a second bind adds to the same list, and a plain or static
+sharer shows the bind without a modifier; `fx_s2_shared_{hung,same_bone,plain,static,three}` cover two bones, one bone,
+a plain root sharer, a static sharer and three sharers through the fold's copies, the join and the export, and the mech
+compares at every stage (154 jobs, 143 equal, 11 left by name, 0 differ). The mech's EXPORT is the next named limit,
+keyed `KNOWN_EXPORTLEFT` in the drill: an object-level location curve on the armature (the exporter port does not write the
+armature node's own channels), so its bake still takes Blender's rig_anim.py until that is ported. The drill prints
+each export leave and its actual reason; its aggregate count does not imply that every leave is an unused skin.
+The shared-mesh coverage notes classify sharers from the original bind plan, before binding clears their bone parents;
+two bound users alone do not claim coverage of a plain/static user left unbound. Review of PR #164 added
 `fx_s2_unicode_static`: Python `str.lower()` expands U+0130 and applies final-sigma casing, which .NET invariant
 lowercase did not; before the fix the C# model bound two meshes Blender kept weightless. The C# matcher now follows
 those rules. Supplementary-script casing remains a named Blender fallback (`LEFT:fx_s2_supplementary_static`). Stages 3
