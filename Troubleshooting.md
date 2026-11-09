@@ -55,7 +55,7 @@ If the model is otherwise correct, do not change skeleton or scale fields to fix
 |---|---|
 | Model is rigid, rests in the wrong pose, pauses each loop, wobbles, or parts fly apart | [Animation Pitfalls → Symptom index](Animation-Pitfalls#symptom-index). |
 | Converted rigid-part vehicle has crossed legs, wrong pivots, or no authored wheel/turret motion | [Factory Manual → conversion troubleshooting map](Factory-Manual#165-troubleshooting-map-symptoms--cause). |
-| A few track links of a big deploy-converted vehicle stand still while the rest crawl past them (a rig over the bone wall, baked before 2026-11-09) | Fixed 2026-11-09: re-bake the entry; the deploy conversion runs again (about two minutes for the T-62). Background: [Animated Models → bone budget](Animated-Models). |
+| A few track links of a big deploy-converted vehicle stand still while the rest crawl past them, or hang off the track one link behind their place and swing at the wheels (a rig over the bone wall, baked before 2026-11-09) | Two fixes on 2026-11-09 (the merged links' vertex group named no bone; then the bone budget merged a link's pin onto the previous link instead of its own pad): re-bake the entry; the deploy conversion runs again (about two minutes for the T-62). Background: [Animated Models → bone budget](Animated-Models). |
 | Borrowed donor clip plays at the wrong height/axis, freezes, or moves the wrong bones | [Donor Clip Flight → Failure catalog](Donor-Clip-Flight#failure-catalog-what-each-symptom-means). |
 | The first pawn uses the donor/wrong skeleton or animation works only after a reload | [Animated Runtime → wrong-skeleton net](Animated-Runtime#8-the-wrong-skeleton-net-and-why-it-must-be-armed-before-the-first-pawn). |
 
