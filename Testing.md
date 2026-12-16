@@ -472,7 +472,7 @@ runs), and it does not start the game. Planted (2026-12-11): twenty-nine faults,
 a version not followed after the window's own Save had no row until the plants were listed, and neither had a
 backup replaced by the second Save after a file with a wrong entry.
 
-**Flags in the owner's colour.** `bash tools/flag_tint_unity_drill.sh` runs the bake step (`EmpireFlagBake.Apply`) in a hidden
+**Flag and Banner tint.** `bash tools/flag_tint_unity_drill.sh` runs the bake step (`EmpireFlagBake.Apply`) in a hidden
 temporary Unity editor. It checks hand-built skinned meshes and atlases through the mask's asset save and reload, with a
 face of absurd UVs that must not hang the bake. The manual drill restores recent projects when its launch accounts for the
 change. `Tests/ParseModelsTests.cs` covers `tintMask` on the object parser and verifies that fallback recovery preserves position
@@ -483,6 +483,39 @@ enabling Flag tint. The drill also runs the static Factory bake with SDK stand-i
 Banner GLB, bakes a plain source for the same resource, and re-bakes with the Model file empty. It checks that a failed
 conversion preserves edited albedos, a locked source fails even with a reusable cache, and a refused registry save leaves
 the extraction selection in place. Unit tests cover the material stamps, the stored selection, and the Banner joint probe.
+
+**A nation's flag on the Flag part (2026-12-16).** Three test files and two drill sections; the flag in the game itself
+is not among them. `Tests/NationFlagCutTests.cs` holds the bake's kernel (`editor/NationFlagCut.cs`): a face is the
+flag's when all three corners lie in a flag material's atlas cell, each material shows the whole picture on its own
+(the frigate's pennant, mapped on a thin band, got the white stripe of the tricolour while both parts were stretched
+together), a mapping inside one tile is carried without the bake's fold, and a part with no mapping is projected.
+`bash tools/flag_tint_unity_drill.sh` bakes five flag models through the Factory's static path in the temporary Unity
+project (flat colour, textured edge to edge, textured on a part of its picture, no mapping, a mapping across a tile
+edge), each four times: the owner's-colour box alone, both flag boxes, this box alone, every box clear. Against the
+bake with the owner's-colour box (which marks the Flag part the same way, so the atlas is the same one) body and
+flag piece together must be its mesh face for face and coordinate for coordinate (for the flag mapped edge to edge:
+face for face, its texture coordinates on purpose not folded onto one side), the atlas and the mask unchanged.
+Against the bake with every box clear - another atlas, the flag not marked - the faces must stand in the same
+places. Also: the picture copy 0..1 with the picture's top on the cloth's upper edge; the model's prefab without the
+copy and the skeleton baked from the second prefab with it; nothing of it left after the box is cleared; and a
+sixth model that is nothing but its flag, whose cut the bake refuses, baked whole to the coordinate (planted: without
+the step that pins a flat cell back, that row fails by name). No fixture has two flag materials, a banner beside the
+flag, or the cut together with double-sided, the winding fix, faceted normals or the multi-mesh split; the kernel's
+tests hold two materials, and the real frigate below has two and a split of five.
+With `HAF_FLAG_DRILL_NATION_GLB=<file.glb>` (and `HAF_FLAG_DRILL_NATION_PICTURE`, `HAF_FLAG_DRILL_NATION_OUT`) the
+same bake runs on a real Vehicle Lab file and draws the unit with the picture copy in place of its flag, from both
+sides: the picture to look at before a game run. On the run time side `Tests/NationFlagDescriptorsTests.cs` holds the
+arithmetic for owner colours, variant allocation and descriptor snapshots. `Tests/NationFlagRuntimeTests.cs`
+checks that variants preserve the game's temporary pawn entries and that a missing owner snapshot or full renderer
+falls back to the baked flag. It drives the plugin's own code
+(`UniversalInject.NationFlags.cs`) from the pawn hook's call to the descriptor the pawn ends up with, on stand-ins
+that carry the member names the plugin reflects on: a pawn manager with its two tables, an add-on with its fragment
+entries, a pawn entry with its colours. What does not run there, behind two seams: the engine's clock, and the step
+that clones an output layer and reads a picture file; the read of the game's empires is replaced by the function it
+hands its result to. The four calls that connect the code to the game (the repoint, the pawn hook, the texture tick,
+the re-arm) are held as text, since deleting any of them left every other test green. `tools/check-bindings.sh` resolves every game member the feature names against the installed
+game. **Not checked by anything here:** that the game draws the variant (a pawn's descriptor id honoured per pawn was
+seen in the game in July, with an existing descriptor; a variant this code wrote has not been seen).
 
 **Flags on a static bake (2026-12-15).** `Tests/EmpireFlagGlbTests.cs` holds the marking of the Lab's Flag part in a `.glb`
 (`EmpireFlagGlb.Mark`): the flag's pieces on copies of their materials, the binary chunk byte for byte, the rest of the JSON
